@@ -255,9 +255,34 @@ const AL = {
   set(k, v) { localStorage.setItem('al_' + k, v); },
 };
 if (localStorage.getItem('adhanInApp') !== null && localStorage.getItem('al_adhan') === null) AL.set('adhan', localStorage.getItem('adhanInApp'));
+/* ── أذان خاص بهذا الهاتف (ملف من الهاتف أو تسجيل بالصوت) محفوظ في الجهاز ── */
+const AdhanStore = {
+  db: null,
+  open() {
+    if (this.db) return Promise.resolve(this.db);
+    return new Promise((ok, ko) => {
+      const r = indexedDB.open('masjid-adhan', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('files');
+      r.onsuccess = () => { this.db = r.result; ok(this.db); };
+      r.onerror = () => ko(r.error);
+    });
+  },
+  async put(key, blob) { const db = await this.open(); return new Promise((ok, ko) => { const t = db.transaction('files', 'readwrite'); t.objectStore('files').put(blob, key); t.oncomplete = ok; t.onerror = () => ko(t.error); }); },
+  async get(key) { const db = await this.open(); return new Promise(ok => { const r = db.transaction('files').objectStore('files').get(key); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); },
+  async del(key) { const db = await this.open(); return new Promise(ok => { const t = db.transaction('files', 'readwrite'); t.objectStore('files').delete(key); t.oncomplete = ok; }); },
+};
+window.USER_ADHAN = {};
+async function loadUserAdhan() {
+  for (const k of ['main', 'fajr']) {
+    if (window.USER_ADHAN[k]) URL.revokeObjectURL(window.USER_ADHAN[k]);
+    try { const b = await AdhanStore.get(k); window.USER_ADHAN[k] = b ? URL.createObjectURL(b) : ''; } catch (e) { window.USER_ADHAN[k] = ''; }
+  }
+}
+if ('indexedDB' in window) loadUserAdhan();
 function adhanSrc(k) {
-  const s = S.settings;
-  return (k === 'fajr' && (s.adhan_fajr_audio || window.ADHAN_FAJR_DEFAULT)) || s.adhan_audio || window.ADHAN_DEFAULT || '';
+  const s = S.settings, u = window.USER_ADHAN || {};
+  return (k === 'fajr' && (u.fajr || s.adhan_fajr_audio)) || u.main || s.adhan_audio
+    || (k === 'fajr' && window.ADHAN_FAJR_DEFAULT) || window.ADHAN_DEFAULT || '';
 }
 function playAdhan(k, quiet) {
   const src = adhanSrc(k);
@@ -304,6 +329,22 @@ routes['/prayer'] = async () => {
     </div>
     <div class="row">${PRAYER5.map(k => `<label class="check"><input type="checkbox" data-alp="${k}" ${AL.get('p_' + k, '1') === '1' ? 'checked' : ''}> ${PRAYERS.find(p => p.k === k).ar}</label>`).join('')}</div>
     <div class="row" style="margin-top:10px"><button class="btn" id="testAdhan">▶ استمع للأذان</button><button class="btn ghost" id="stopAdhan">■ إيقاف</button></div>
+    <div class="adhan-box">
+      <h3>🎙 صوت الأذان</h3>
+      <div class="row" style="gap:6px;margin-bottom:8px">
+        <label class="check"><input type="radio" name="adhanFor" value="main" checked> لكل الصلوات</label>
+        <label class="check"><input type="radio" name="adhanFor" value="fajr"> للفجر فقط («الصلاة خير من النوم»)</label>
+      </div>
+      <div id="adhanStatus" class="hint"></div>
+      <div class="row" style="margin-top:8px">
+        <label class="btn primary" style="cursor:pointer">📁 إضافة أذان من الهاتف<input type="file" id="adhanFile" accept="audio/*" hidden></label>
+        <button type="button" class="btn gold" id="adhanRec">🎙 تسجيل أذان بصوتي</button>
+        <button type="button" class="btn ghost" id="adhanDel">🗑 حذف</button>
+      </div>
+      <div id="recBox" class="rec-box" hidden><span class="live-dot"></span> جارٍ التسجيل… <b id="recTime" dir="ltr">00:00</b>
+        <button type="button" class="btn sm danger" id="recStop">■ إيقاف وحفظ</button></div>
+      <p class="hint">الأذان يُحفظ في هاتفك فقط ويعمل دون إنترنت. يمكنك اختيار ملف MP3 لأذان مؤذّن مسجدك، أو تسجيله مباشرة من مكبّر الصوت.</p>
+    </div>
     <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
     <h3>🌕 تذكير الصيام</h3>
     <label class="check big"><input type="checkbox" id="alWhite" ${AL.get('white', '1') === '1' ? 'checked' : ''}> الأيام البيض (13 و14 و15 من كل شهر هجري) — تذكير في اليوم الذي قبلها وأيامها</label>
@@ -352,6 +393,46 @@ routes['/prayer'] = async () => {
   $('#alWhite').onchange = e => AL.set('white', e.target.checked ? '1' : '0');
   $('#alMonThu').onchange = e => AL.set('monthu', e.target.checked ? '1' : '0');
   $('#testAdhan').onclick = () => playAdhan(nextP ? nextP.k : 'dhuhr');
+  // ── إضافة / تسجيل / حذف الأذان ──
+  const which = () => view().querySelector('input[name=adhanFor]:checked').value;
+  const status = async () => {
+    const el = document.getElementById('adhanStatus'); if (!el) return;
+    const m = await AdhanStore.get('main').catch(() => null), f = await AdhanStore.get('fajr').catch(() => null);
+    const mosque = s.adhan_audio ? 'أذان المسجد' : '';
+    el.innerHTML = `الأذان العام: <b>${m ? '✔ أذانك الخاص' : (mosque || '<span style="color:var(--red)">لا يوجد — أضف أذاناً</span>')}</b>
+      — أذان الفجر: <b>${f ? '✔ أذانك الخاص' : (s.adhan_fajr_audio ? 'أذان المسجد' : 'نفس الأذان العام')}</b>`;
+  };
+  status();
+  const save = async (blob, how) => {
+    if (!blob || !blob.size) return toast('الملف فارغ', 'err');
+    if (blob.size > 15 * 1024 * 1024) return toast('الملف كبير جداً (أكثر من 15 ميغا)', 'err');
+    const k = which();
+    await AdhanStore.put(k, blob); await loadUserAdhan(); await status();
+    toast(`✔ تم حفظ ${how} ${k === 'fajr' ? 'لأذان الفجر' : 'لكل الصلوات'}`);
+    adhanAudio.src = window.USER_ADHAN[k]; adhanAudio.play().catch(() => {});
+  };
+  $('#adhanFile').onchange = e => { const f = e.target.files[0]; if (f) save(f, 'الأذان'); e.target.value = ''; };
+  $('#adhanDel').onclick = async () => {
+    const k = which();
+    if (!confirm(k === 'fajr' ? 'حذف أذان الفجر الخاص؟' : 'حذف الأذان الخاص؟')) return;
+    await AdhanStore.del(k); await loadUserAdhan(); await status(); toast('تم الحذف');
+  };
+  let rec = null, recStream = null, recTimer = null;
+  $('#adhanRec').onclick = async () => {
+    if (!navigator.mediaDevices || !window.MediaRecorder) return toast('التسجيل غير مدعوم في هذا المتصفح، استعمل «إضافة أذان من الهاتف»', 'err');
+    try { recStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); }
+    catch (e) { return toast('اسمح للتطبيق باستعمال الميكروفون', 'err'); }
+    const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', ''].find(t => !t || MediaRecorder.isTypeSupported(t));
+    rec = new MediaRecorder(recStream, mime ? { mimeType: mime, audioBitsPerSecond: 96000 } : undefined);
+    const chunks = []; rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    rec.onstop = () => { recStream.getTracks().forEach(t => t.stop()); clearInterval(recTimer); $('#recBox').hidden = true; $('#adhanRec').disabled = false;
+      save(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }), 'التسجيل'); };
+    rec.start(1000);
+    const t0 = Date.now(); $('#recBox').hidden = false; $('#adhanRec').disabled = true;
+    recTimer = setInterval(() => { const x = Math.floor((Date.now() - t0) / 1000); const el = document.getElementById('recTime'); if (!el) return clearInterval(recTimer);
+      el.textContent = `${pad(Math.floor(x / 60))}:${pad(x % 60)}`; if (x >= 300) rec.stop(); }, 500);
+  };
+  $('#recStop').onclick = () => { if (rec && rec.state === 'recording') rec.stop(); };
   $('#stopAdhan').onclick = () => adhanAudio.pause();
 };
 

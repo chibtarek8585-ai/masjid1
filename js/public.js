@@ -155,6 +155,8 @@ async function useMosque(id, render = true) {
   S.mosqueId = m ? m.id : '';
   S.visiting = m && m.id !== homeId() ? m.id : '';
   S.me = null;
+  if (typeof liveStop === 'function' && LIVE.want) liveStop();
+  if (typeof LIVE !== 'undefined') LIVE.st = null;
   if (!m) { applyConfig(window.MASJID_CONFIG || {}); if (render) await router(); return; }
   const cached = readJSON('cfg@' + m.id);
   const fallback = { server_url: m.server_url, mosque_id: m.id, settings: { mosque_name: m.name, city: m.city || '', latitude: String(m.lat || ''), longitude: String(m.lng || '') }, news: [] };
@@ -225,7 +227,7 @@ async function loadNews() {
 
 function buildNav(route) {
   const L = (h, t) => `<a href="#${h}" class="${route === h ? 'on' : ''}">${t}</a>`;
-  $('#nav').innerHTML = L('/', '🏠 الرئيسية') + L('/mosques', '🕌 المساجد (مسجدي)') + L('/account', '📖 تسجيل طلبة القرآن (حسابي)') + L('/news', '📰 أخبار المسجد') + L('/prayer', '🕰 المواقيت والتنبيهات والأذان')
+  $('#nav').innerHTML = L('/', '🏠 الرئيسية') + L('/mosques', '🕌 المساجد (مسجدي)') + L('/account', '📖 تسجيل طلبة القرآن (حسابي)') + L('/news', '📰 أخبار المسجد') + L('/live', '🎙 البث المباشر والدروس المسجّلة') + L('/prayer', '🕰 المواقيت والتنبيهات والأذان')
     + L('/quran', '📖 المصحف الشريف') + L('/ramadan', '🌙 رمضان والوِرد') + L('/adhkar', '📿 الأذكار') + L('/contests', '🏆 المسابقات') + L('/volunteer', '🤝 التطوع والانخراط والتبرع')
     + L('/settings', '⚙️ الإعدادات (المواقيت والساعة)') + L('/about', 'ℹ️ عن المسجد');
   $('#tabbar').innerHTML = [['/', '🏠', 'الرئيسية'], ['/prayer', '🕰', 'المواقيت'], ['/quran', '📖', 'المصحف'], ['/adhkar', '📿', 'الأذكار'], ['/news', '📰', 'الأخبار'], ['/account', '👦', 'حسابي']]
@@ -244,7 +246,7 @@ async function router() {
 window.addEventListener('hashchange', router);
 
 /* ═════════════ الصفحات ═════════════ */
-const NEWS_CATS = { news: 'خبر', announcement: 'إعلان', event: 'حدث / مناسبة', help: '🆘 طلب يد العون', activity: 'نشاط', achievement: 'إنجاز', ramadan: 'رمضان' };
+const NEWS_CATS = { funeral: '🕊 جنازة', news: 'خبر', announcement: 'إعلان', event: 'حدث / مناسبة', help: '🆘 طلب يد العون', activity: 'نشاط', achievement: 'إنجاز', ramadan: 'رمضان' };
 const excerpt = (t, n = 160) => { t = String(t || ''); return t.length > n ? t.slice(0, n) + '…' : t; };
 
 routes['/'] = async () => {
@@ -271,6 +273,7 @@ routes['/'] = async () => {
     <button class="btn primary" onclick="document.getElementById('installBtn').click()">تثبيت</button></div>`}
   ${mosqueList().length > 1 || (mosqueList().length && !homeId()) ? `<a class="card install-card" href="#/mosques"><span>🕌</span><div><b>${homeId() ? 'مسجدي: ' + esc((findMosque(homeId()) || {}).name || '') : 'اختر مسجدك'}</b>
     <small>${localStorage.getItem('geoAsked') ? 'الاتصال التلقائي بالمسجد الذي تدخله مفعّل' : 'فعّل الاتصال التلقائي بالمسجد الذي تدخله'}</small></div><em>←</em></a>` : ''}
+  <div id="liveBanner"></div>
   <a class="cta" href="#/account"><span>📖</span><div><b>تسجيل طلبة القرآن الكريم</b><small>سجّل أبناءك وتابع حضورهم وحفظهم وملاحظات المعلّم</small></div><em>←</em></a>
   <div class="quick">
     <a href="#/quran"><span>📖</span>المصحف</a><a href="#/adhkar?c=morning"><span>🌅</span>أذكار الصباح</a>
@@ -291,6 +294,7 @@ routes['/'] = async () => {
     if (n.secs === 0) { document.getElementById('gHome').textContent = gregText(s); document.getElementById('hHome').textContent = hijri(s).text; }
   };
   const t = setInterval(tick, 1000); tick();
+  if (typeof liveBadge === 'function') { liveBadge(); liveStatus(); }
   const news = await loadNews();
   const box = document.getElementById('homeNews'); if (!box) return;
   box.className = '';

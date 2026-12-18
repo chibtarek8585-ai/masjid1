@@ -31,6 +31,27 @@
   .cta > span { font-size: 2.2rem; } .cta b { display: block; font-size: 1.2rem; } .cta small { opacity: .92; } .cta em { margin-inline-start: auto; font-style: normal; font-size: 1.5rem; }
   .install-card { display: flex; align-items: center; gap: 12px; border: 2px dashed var(--green3); background: var(--mint); }
   .install-card > span { font-size: 2rem; } .install-card div { flex: 1; } .install-card b { display: block; } .install-card small { color: var(--muted); }
+  .clockbox { margin-top: 10px; background: #ffffff14; border-radius: 16px; padding: 12px 14px; text-align: center; }
+  .clockbox .clk { font-size: 3.2rem; font-weight: 800; letter-spacing: 1px; font-variant-numeric: tabular-nums; line-height: 1.05; }
+  .clockbox .clk small { font-size: 1.3rem; color: var(--gold2); margin-inline-start: 2px; }
+  .clockbox .dd { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 1rem; }
+  .clockbox .hj { color: var(--gold2); font-family: 'Amiri', serif; font-size: 1.12rem; }
+  .clockbox .gear { display: none; }
+  .adj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+  .adj { display: flex; align-items: center; gap: 6px; background: var(--mint); border-radius: 10px; padding: 6px 10px; }
+  .adj span { flex: 1; font-weight: 700; } .adj input { width: 64px; text-align: center; padding: 6px; }
+  .preview-dates { background: var(--mint); border-radius: 10px; padding: 10px; text-align: center; margin-bottom: 8px; }
+  #setf h3 { margin-top: 18px; color: var(--green); }
+  .ramadan-hero { background: linear-gradient(135deg, #0b3d2e, #1d5a46); color: #fff; }
+  .ramadan-hero h2 { color: var(--gold2); } .ramadan-hero .reply { color: #4a3b00; } .ramadan-hero .countdown { color: #fff; }
+  .rm-times { grid-template-columns: repeat(3, 1fr) !important; }
+  .rm-times div { background: #ffffff22 !important; color: #fff !important; } .rm-times div.next { background: var(--gold) !important; }
+  .wird-now { background: var(--mint); border-radius: 12px; padding: 12px; margin-top: 8px; }
+  .hizb-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin-top: 8px; }
+  .hizb-grid button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 6px 0; font-size: .8rem; cursor: pointer; }
+  .hizb-grid button.on { background: var(--green3); color: #fff; border-color: var(--green3); }
+  .hizb-grid button.cur { outline: 2px solid var(--gold); font-weight: 800; }
+  @media (max-width: 860px) { .quick { grid-template-columns: repeat(4, 1fr) !important; } .quick a { font-size: .78rem; padding: 10px 2px; } .quick a span { font-size: 1.4rem; } }
 </style>
 </head>
 <body>
@@ -38,6 +59,7 @@
   <button class="btn sm menu-btn" onclick="document.querySelector('.side').classList.toggle('open')">☰</button>
   <a class="brand" href="#/"><img id="brandLogo" src="icons/icon-192.png" alt=""><span><span id="brandName">مسجد</span><small id="brandAssoc"></small></span></a>
   <span class="sp"></span>
+  <a class="btn sm" href="#/settings" title="الإعدادات" style="font-size:1.1rem;padding:4px 10px">⚙️</a>
   <button class="btn sm" id="installBtn" hidden>⬇ تثبيت التطبيق</button>
 </div></header>
 <div class="layout">
@@ -45,12 +67,14 @@
   <main class="main" id="view"><div class="empty">جارٍ التحميل…</div></main>
 </div>
 <nav id="tabbar"></nav>
-<script>window.ASSET_BASE = './'; window.SW_PATH = 'sw.js';</script>
+<script>window.ASSET_BASE = './'; window.SW_PATH = 'sw.js'; window.ADHAN_DEFAULT = 'audio/adhan.mp3'; window.ADHAN_FAJR_DEFAULT = 'audio/adhan_fajr.mp3';</script>
 <script src="config.js" onerror="void 0"></script>
 <script src="js/common.js"></script>
 <script src="js/public.js"></script>
 <script src="js/account.js"></script>
 <script src="js/deen.js"></script>
 <script src="js/contests.js"></script>
+<script src="quran/hizb.js"></script>
+<script src="js/ramadan.js"></script>
 </body>
 </html>

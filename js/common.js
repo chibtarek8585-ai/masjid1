@@ -86,22 +86,48 @@ function mosqueNow(s) {
   return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), dow: d.getUTCDay(),
            mins: d.getUTCHours() * 60 + d.getUTCMinutes(), secs: d.getUTCSeconds(), date: d };
 }
-const fmtMin = m => { m = ((m % 1440) + 1440) % 1440; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); };
+const fmtMin = m => {
+  m = ((m % 1440) + 1440) % 1440;
+  const h = Math.floor(m / 60), mi = pad(m % 60);
+  if (window.TIME_12H) return `${h % 12 || 12}:${mi} ${h < 12 ? 'ص' : 'م'}`;   // نظام 12 ساعة
+  return pad(h) + ':' + mi;
+};
 const parseHM = v => { const [h, mi] = String(v || '0:0').split(':').map(Number); return (h || 0) * 60 + (mi || 0); };
 
 const AR_DAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const AR_MONTHS = ['جانفي', 'فيفري', 'مارس', 'أفريل', 'ماي', 'جوان', 'جويلية', 'أوت', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const HIJRI_MONTHS = ['محرم', 'صفر', 'ربيع الأول', 'ربيع الآخر', 'جمادى الأولى', 'جمادى الآخرة', 'رجب', 'شعبان', 'رمضان', 'شوال', 'ذو القعدة', 'ذو الحجة'];
 
-function hijri(s) {
+function hijri(s, offsetDays = 0) {
   const now = mosqueNow(s);
-  const d = new Date(Date.UTC(now.y, now.m - 1, now.d, 12) + (+s.hijri_adjust || 0) * 864e5);
+  const d = new Date(Date.UTC(now.y, now.m - 1, now.d, 12) + ((+s.hijri_adjust || 0) + offsetDays) * 864e5);
   try {
     const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' }).formatToParts(d);
     const get = t => +parts.find(p => p.type === t).value.replace(/\D/g, '');
     const hd = get('day'), hm = get('month'), hy = get('year');
     return { day: hd, month: hm, year: hy, text: `${hd} ${HIJRI_MONTHS[hm - 1]} ${hy} هـ` };
   } catch (e) { return { day: 0, month: 0, year: 0, text: '' }; }
+}
+/* الأيام البيض: 13 و14 و15 من كل شهر هجري (في ذي الحجة 14 و15 لأن 13 من أيام التشريق، ولا تذكير في رمضان) */
+const whiteDaysOf = m => m === 12 ? [14, 15] : [13, 14, 15];
+function whiteDaysInfo(s) {
+  const t = hijri(s), tm = hijri(s, 1);
+  if (!t.month) return null;
+  if (t.month !== 9 && whiteDaysOf(t.month).includes(t.day))
+    return { kind: 'today', text: `اليوم ${t.day} ${HIJRI_MONTHS[t.month - 1]} من الأيام البيض — يُستحب صيامه` };
+  if (tm.month !== 9 && tm.day === whiteDaysOf(tm.month)[0])
+    return { kind: 'tomorrow', text: `غداً تبدأ الأيام البيض (${whiteDaysOf(tm.month).join(' و')} ${HIJRI_MONTHS[tm.month - 1]}) — انوِ الصيام` };
+  return null;
+}
+function nextWhiteDays(s) {
+  for (let i = 0; i < 60; i++) {
+    const h = hijri(s, i);
+    if (h.month !== 9 && h.day === whiteDaysOf(h.month)[0]) {
+      const n = mosqueNow(s), d = new Date(Date.UTC(n.y, n.m - 1, n.d + i));
+      return { inDays: i, hijri: `${whiteDaysOf(h.month).join(' و')} ${HIJRI_MONTHS[h.month - 1]}`, greg: `${AR_DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${AR_MONTHS[d.getUTCMonth()]}` };
+    }
+  }
+  return null;
 }
 function gregText(s) {
   const n = mosqueNow(s);

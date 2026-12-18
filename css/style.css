@@ -189,6 +189,10 @@ tr:hover td { background: #fbfdfc; }
 .thanks small { color: var(--gold); font-weight: 700; }
 details summary { cursor: pointer; }
 
+.white-days { display: flex; gap: 12px; align-items: center; background: linear-gradient(135deg, #fffbea, #fff); border: 2px solid var(--gold); }
+.white-days > span { font-size: 2.2rem; } .white-days b { display: block; color: var(--green); } .white-days small { color: var(--muted); }
+.check.big { padding: 8px 0; font-size: 1rem; border-bottom: 1px dashed var(--line); }
+
 /* المحادثة */
 .chat { display: flex; flex-direction: column; gap: 8px; max-height: 480px; overflow-y: auto; padding: 8px; background: #f7faf8; border-radius: 12px; }
 .msg { max-width: 78%; padding: 9px 13px; border-radius: 14px; white-space: pre-wrap; word-break: break-word; }

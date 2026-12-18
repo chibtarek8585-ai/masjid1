@@ -73,11 +73,7 @@ function adhkarList(cat) {
 let QURAN = null, AYAH_OFFSET = [];
 async function loadQuran() {
   if (QURAN) return QURAN;
-  try { QURAN = await (await fetch(ASSET_BASE + 'quran/quran.json')).json(); }
-  catch (e) {  // عند فتح التطبيق من الملفات مباشرة: نحمّل نسخة quran.js
-    if (!window.QURAN_DATA) await new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = ASSET_BASE + 'quran/quran.js'; sc.onload = ok; sc.onerror = () => ko(new Error('تعذّر تحميل المصحف')); document.head.appendChild(sc); });
-    QURAN = window.QURAN_DATA;
-  }
+  QURAN = await (await fetch(ASSET_BASE + 'quran/quran.json')).json();
   let n = 0; AYAH_OFFSET = QURAN.map(s => { const o = n; n += s[2].length; return o; });
   return QURAN;
 }
@@ -253,10 +249,33 @@ async function pushUnsubscribe() {
 }
 
 const adhanAudio = new Audio();
-function playAdhan(k) {
-  const s = S.settings, src = (k === 'fajr' && s.adhan_fajr_audio) || s.adhan_audio;
-  if (!src) { toast('لم يرفع المسجد تسجيل الأذان بعد', 'err'); return false; }
-  adhanAudio.src = src; adhanAudio.play().catch(() => {}); return true;
+/* إعدادات التنبيه داخل الهاتف (محفوظة في الجهاز) */
+const AL = {
+  get(k, def) { const v = localStorage.getItem('al_' + k); return v === null ? def : v; },
+  set(k, v) { localStorage.setItem('al_' + k, v); },
+};
+if (localStorage.getItem('adhanInApp') !== null && localStorage.getItem('al_adhan') === null) AL.set('adhan', localStorage.getItem('adhanInApp'));
+function adhanSrc(k) {
+  const s = S.settings;
+  return (k === 'fajr' && (s.adhan_fajr_audio || window.ADHAN_FAJR_DEFAULT)) || s.adhan_audio || window.ADHAN_DEFAULT || '';
+}
+function playAdhan(k, quiet) {
+  const src = adhanSrc(k);
+  if (!src) { if (!quiet) toast('لم يُضف تسجيل الأذان بعد', 'err'); return false; }
+  adhanAudio.src = src;
+  adhanAudio.play().catch(() => {
+    if (k === 'fajr' && src !== (S.settings.adhan_audio || window.ADHAN_DEFAULT)) { adhanAudio.src = S.settings.adhan_audio || window.ADHAN_DEFAULT; adhanAudio.play().catch(() => {}); return; }
+    if (!quiet) toast('تعذّر تشغيل الأذان: لم يُرفع ملف الأذان بعد، أو اضغط على الشاشة مرة ثم أعد المحاولة', 'err');
+  });
+  return true;
+}
+async function localNotify(title, body, tag, url) {
+  if (AL.get('notify', '0') !== '1' || !('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    reg.showNotification(title, { body, tag, renotify: true, dir: 'rtl', lang: 'ar', icon: (window.ASSET_BASE || '/static/') === './' ? 'icons/icon-192.png' : '/static/icons/icon-192.png',
+      vibrate: [300, 150, 300], data: { url: url || './#/prayer' } });
+  } catch (e) { try { new Notification(title, { body }); } catch (er) {} }
 }
 
 routes['/prayer'] = async () => {
@@ -276,23 +295,34 @@ routes['/prayer'] = async () => {
     <div id="cd" class="countdown"></div>
     ${isRamadan(s) ? `<div class="reply" style="margin-top:12px">🌙 الإمساك ${fmtMin(sch[0].adhan - (+s.imsak_minutes || 10))} — الإفطار ${fmtMin(sch[4].adhan)} — التراويح ${fmtMin(sch[5].iqama + (+s.tarawih_after_isha || 15))}</div>` : ''}
   </div>
-  ${window.NO_PUSH ? `<div class="card"><h2>📢 الأذان</h2>
-    <label class="check"><input type="checkbox" id="adhanIn" ${localStorage.getItem('adhanInApp') === '1' ? 'checked' : ''}> رفع الأذان بالصوت عند دخول الوقت (والتطبيق مفتوح)</label>
-    <div class="row" style="margin-top:8px"><button class="btn" id="testAdhan">▶ استمع للأذان</button><button class="btn ghost" id="stopAdhan">■ إيقاف</button></div></div>` : `
-  <div class="card"><h2>🔔 تنبيهات الصلاة على هاتفي</h2>
-    <p class="hint">يصلك إشعار عند كل أذان (وقبله إن أردت) حتى والتطبيق مغلق، وكذلك أخبار المسجد المهمة. لا يحتاج حساباً.</p>
+  ${(() => { const w = whiteDaysInfo(s); return w ? `<div class="card white-days"><span>🌕</span><div><b>${w.text}</b><small>قال ﷺ: «صيام ثلاثة أيام من كل شهر صيامُ الدهر كلِّه» (متفق عليه)</small></div></div>` : ''; })()}
+  <div class="card"><h2>🔔 تنبيهات الصلاة والأذان</h2>
+    <label class="check big"><input type="checkbox" id="alAdhan" ${AL.get('adhan', '1') === '1' ? 'checked' : ''}> 📢 رفع الأذان بالصوت عند دخول وقت كل صلاة</label>
+    <label class="check big"><input type="checkbox" id="alNotify" ${AL.get('notify', '0') === '1' ? 'checked' : ''}> 🔔 إشعار على الهاتف عند الأذان</label>
+    <div class="row" style="margin:6px 0 10px">
+      <div class="field" style="margin:0;max-width:260px">${FS('alBefore', 'تذكير قبل الأذان', { 0: 'بدون', 5: 'قبل 5 دقائق', 10: 'قبل 10 دقائق', 15: 'قبل 15 دقيقة', 20: 'قبل 20 دقيقة', 30: 'قبل 30 دقيقة' }, AL.get('before', '0'))}</div>
+    </div>
+    <div class="row">${PRAYER5.map(k => `<label class="check"><input type="checkbox" data-alp="${k}" ${AL.get('p_' + k, '1') === '1' ? 'checked' : ''}> ${PRAYERS.find(p => p.k === k).ar}</label>`).join('')}</div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="testAdhan">▶ استمع للأذان</button><button class="btn ghost" id="stopAdhan">■ إيقاف</button></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+    <h3>🌕 تذكير الصيام</h3>
+    <label class="check big"><input type="checkbox" id="alWhite" ${AL.get('white', '1') === '1' ? 'checked' : ''}> الأيام البيض (13 و14 و15 من كل شهر هجري) — تذكير في اليوم الذي قبلها وأيامها</label>
+    <label class="check big"><input type="checkbox" id="alMonThu" ${AL.get('monthu', '0') === '1' ? 'checked' : ''}> صيام الاثنين والخميس — تذكير في الليلة التي قبلهما</label>
+    ${(() => { const nx = nextWhiteDays(s); return nx ? `<p class="hint">الأيام البيض القادمة: <b>${nx.hijri}</b> — ${nx.inDays === 0 ? 'تبدأ اليوم' : nx.inDays === 1 ? 'تبدأ غداً' : 'تبدأ ' + nx.greg}</p>` : ''; })()}
+    <p class="hint">⚠️ هذه التنبيهات تعمل والتطبيق مفتوح أو في الخلفية. ${window.NO_PUSH ? 'لتصلك والهاتف مقفل والتطبيق مغلق تماماً، يجب ربط التطبيق بخادم المسجد.' : 'ولتصلك والتطبيق مغلق تماماً فعّل «التنبيهات عبر الإنترنت» أسفله.'}</p>
+  </div>
+  ${window.NO_PUSH ? '' : `
+  <div class="card"><h2>📡 التنبيهات عبر الإنترنت (والتطبيق مغلق)</h2>
+    <p class="hint">يرسلها خادم المسجد عند كل أذان، وفي الأيام البيض، ومع أخبار المسجد — حتى والهاتف مقفل.</p>
     <div class="row">${PRAYER5.map(k => `<label class="check"><input type="checkbox" data-pr="${k}" ${prefs.prayers.includes(k) ? 'checked' : ''}> ${PRAYERS.find(p => p.k === k).ar}</label>`).join('')}</div>
     <div class="row" style="margin-top:8px">
       <label class="check"><input type="checkbox" id="atAdhan" ${prefs.at_adhan ? 'checked' : ''}> عند الأذان</label>
       <div class="field" style="margin:0;max-width:220px">${FS('before', '', { 0: 'بدون تذكير مسبق', 5: 'تذكير قبل 5 دقائق', 10: 'تذكير قبل 10 دقائق', 15: 'تذكير قبل 15 دقيقة', 30: 'تذكير قبل 30 دقيقة' }, prefs.before).replace('<label></label>', '')}</div>
+      <label class="check"><input type="checkbox" id="whiteN" ${prefs.white_days !== false ? 'checked' : ''}> الأيام البيض</label>
       <label class="check"><input type="checkbox" id="newsN" ${prefs.news ? 'checked' : ''}> أخبار المسجد</label>
     </div>
-    <div class="row" style="margin-top:12px"><button class="btn primary" id="pushOn">${on ? '💾 حفظ التفضيلات' : '🔔 تفعيل التنبيهات'}</button>
-      ${on ? '<button class="btn ghost" id="pushOff">إيقاف التنبيهات</button>' : ''}</div>
-    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
-    <h3>📢 الأذان داخل التطبيق</h3>
-    <label class="check"><input type="checkbox" id="adhanIn" ${localStorage.getItem('adhanInApp') === '1' ? 'checked' : ''}> رفع الأذان بالصوت عند دخول الوقت (والتطبيق مفتوح)</label>
-    <div class="row" style="margin-top:8px"><button class="btn" id="testAdhan">▶ استمع للأذان</button><button class="btn ghost" id="stopAdhan">■ إيقاف</button></div>
+    <div class="row" style="margin-top:12px"><button class="btn primary" id="pushOn">${on ? '💾 حفظ التفضيلات' : '🔔 تفعيل التنبيهات عبر الإنترنت'}</button>
+      ${on ? '<button class="btn ghost" id="pushOff">إيقاف</button>' : ''}</div>
   </div>`}
   <div class="card"><h2>📅 مواقيت الأسبوع</h2><div class="tbl-wrap"><table><tr><th>اليوم</th>${PRAYERS.map(p => `<th>${p.ar}</th>`).join('')}</tr>
     ${week.map(([d, w]) => `<tr><td><b>${d}</b></td>${w.map(p => `<td>${fmtMin(p.adhan)}</td>`).join('')}</tr>`).join('')}</table></div></div>`;
@@ -305,23 +335,58 @@ routes['/prayer'] = async () => {
   };
   const t = setInterval(tick, 1000); tick();
   const collect = () => ({ prayers: [...view().querySelectorAll('[data-pr]:checked')].map(c => c.dataset.pr), before: +view().querySelector('select[name=before]').value,
-    at_adhan: $('#atAdhan').checked, news: $('#newsN').checked });
+    at_adhan: $('#atAdhan').checked, news: $('#newsN').checked, white_days: $('#whiteN').checked });
   if ($('#pushOn')) $('#pushOn').onclick = async () => { try { await pushSubscribe(collect()); toast('تم تفعيل التنبيهات ✔'); router(); } catch (e) { toast(e.message, 'err'); } };
   const off = $('#pushOff'); if (off) off.onclick = async () => { await pushUnsubscribe(); toast('أُوقفت التنبيهات'); router(); };
-  $('#adhanIn').onchange = e => { localStorage.setItem('adhanInApp', e.target.checked ? '1' : '0'); if (e.target.checked && !s.adhan_audio) toast('سيعمل عندما يرفع المسجد تسجيل الأذان', 'err'); };
+  $('#alAdhan').onchange = e => { AL.set('adhan', e.target.checked ? '1' : '0'); if (e.target.checked) toast('سيُرفع الأذان عند دخول الوقت والتطبيق مفتوح'); };
+  $('#alNotify').onchange = async e => {
+    if (e.target.checked) {
+      if (!('Notification' in window)) { toast('متصفحك لا يدعم الإشعارات. على آيفون ثبّت التطبيق أولاً', 'err'); e.target.checked = false; return; }
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { toast('لم يُسمح بالإشعارات، فعّلها من إعدادات المتصفح لهذا الموقع', 'err'); e.target.checked = false; return; }
+      AL.set('notify', '1'); localNotify(S.settings.mosque_name || 'مسجد', '✅ تم تفعيل تنبيهات الصلاة', 'test');
+    } else AL.set('notify', '0');
+  };
+  view().querySelector('select[name=alBefore]').onchange = e => AL.set('before', e.target.value);
+  view().querySelectorAll('[data-alp]').forEach(c => c.onchange = () => AL.set('p_' + c.dataset.alp, c.checked ? '1' : '0'));
+  $('#alWhite').onchange = e => AL.set('white', e.target.checked ? '1' : '0');
+  $('#alMonThu').onchange = e => AL.set('monthu', e.target.checked ? '1' : '0');
   $('#testAdhan').onclick = () => playAdhan(nextP ? nextP.k : 'dhuhr');
   $('#stopAdhan').onclick = () => adhanAudio.pause();
 };
 
-/* الأذان التلقائي داخل التطبيق عند دخول الوقت */
-let lastAdhanKey = '';
-setInterval(() => {
-  if (localStorage.getItem('adhanInApp') !== '1' || !S.settings.latitude) return;
-  const n = mosqueNow(S.settings);
-  const p = todaySchedule(S.settings).find(x => x.k !== 'sunrise' && x.adhan === n.mins);
-  const key = `${n.y}-${n.m}-${n.d}-${p && p.k}`;
-  if (p && key !== lastAdhanKey) {
-    lastAdhanKey = key;
-    if (playAdhan(p.k)) toast(`حان الآن موعد أذان ${p.name}`);
+/* ── محرّك التنبيهات داخل الهاتف: الأذان، التذكير قبله، الأيام البيض، الاثنين والخميس ── */
+const fired = new Set();
+function once(key, fn) { if (fired.has(key)) return; fired.add(key); fn(); }
+function alertTick() {
+  const s = S.settings; if (!s || !s.latitude) return;
+  const n = mosqueNow(s), day = `${n.y}-${n.m}-${n.d}`, name = s.mosque_name || 'مسجد';
+  const sch = todaySchedule(s), before = +AL.get('before', '0');
+  for (const p of sch) {
+    if (p.k === 'sunrise' || AL.get('p_' + p.k, '1') !== '1') continue;
+    if (n.mins === p.adhan) once(`${day}-${p.k}-adhan`, () => {
+      toast(`🕌 حان الآن موعد أذان ${p.name}`);
+      if (AL.get('adhan', '1') === '1') playAdhan(p.k, true);
+      localNotify(name, `حان الآن موعد أذان ${p.name}` + (p.iqDelay ? ` — الإقامة بعد ${p.iqDelay} دقيقة` : ''), 'prayer-' + p.k);
+    });
+    if (before && n.mins === p.adhan - before) once(`${day}-${p.k}-before`, () => {
+      toast(`⏰ بقي ${before} دقائق على أذان ${p.name}`);
+      localNotify(name, `بقي ${before} دقائق على أذان ${p.name}`, 'before-' + p.k);
+    });
   }
-}, 15000);
+  // تذكير الصيام بعد صلاة المغرب (بداية الليلة الهجرية)، أو عند فتح التطبيق بعدها
+  const afterMaghrib = n.mins >= sch[4].adhan + 10;
+  if (AL.get('white', '1') === '1') {
+    const w = whiteDaysInfo(s);
+    if (w && w.kind === 'tomorrow' && afterMaghrib) onceDay(`white-${day}`, () => { toast('🌕 ' + w.text); localNotify(name, '🌕 ' + w.text, 'white', './#/prayer'); });
+    if (w && w.kind === 'today' && n.mins < sch[4].adhan) onceDay(`white-today-${day}`, () => toast('🌕 ' + w.text));
+  }
+  if (AL.get('monthu', '0') === '1' && afterMaghrib && (n.dow === 0 || n.dow === 3)) {
+    const d = n.dow === 0 ? 'الاثنين' : 'الخميس';
+    onceDay(`monthu-${day}`, () => { const t = `غداً ${d} — يُستحب صيامه، تُعرض فيه الأعمال على الله`; toast('🌙 ' + t); localNotify(name, t, 'monthu', './#/prayer'); });
+  }
+}
+function onceDay(key, fn) { if (localStorage.getItem('al_done_' + key)) return; localStorage.setItem('al_done_' + key, '1'); fn(); }
+setInterval(alertTick, 10000);
+setTimeout(alertTick, 3000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') alertTick(); });

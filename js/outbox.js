@@ -54,7 +54,7 @@ function registrationForm(onDone) {
     ${!server() || !navigator.onLine ? `<p class="hint" style="background:#fff8e1;padding:8px;border-radius:8px">📴 لا يوجد اتصال بالمسجد الآن. املأ الاستمارة عادياً، وسيُرسل الطلب تلقائياً بمجرد الاتصال.</p>` : ''}
     ${needParent ? `<h3>👤 وليّ الأمر</h3>
       <div class="row">${F('p_full_name', 'الاسم الكامل لوليّ الأمر', '', 'text', 'required autocomplete="name"')}${F('p_phone', 'رقم الهاتف', '', 'tel', 'required inputmode="tel" placeholder="0XXXXXXXXX"')}</div>
-      <div class="row">${F('p_password', 'كلمة مرور لحسابك (6 أحرف على الأقل)', '', 'password', 'required minlength="6" autocomplete="new-password"')}${F('p_email', 'البريد الإلكتروني (اختياري)', '', 'email')}</div>
+      <div class="row">${F('p_password', 'كلمة مرور لحسابك (6 أحرف على الأقل)', '', 'password', 'required minlength="6" autocomplete="new-password"')}${F('p_email', 'البريد الإلكتروني (اختياري — ليصلك الرد عليه أيضاً)', '', 'email')}</div>
       <p class="hint">يُنشأ حسابك تلقائياً عند الإرسال، وتدخل به لاحقاً لمتابعة ابنك. إن كان لك حساب من قبل فاكتب نفس رقمك وكلمة مرورك.</p>` : ''}
     <h3>👦 الطالب</h3>
     ${childForm()}

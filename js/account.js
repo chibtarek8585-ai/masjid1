@@ -2,7 +2,7 @@
    إنشاء حساب، دخول، تسجيل طلبة القرآن الكريم، متابعة التسجيل، دفتر المتابعة، الرسائل */
 'use strict';
 
-window.getAuthToken = () => localStorage.getItem('parentToken') || '';
+window.getAuthToken = () => localStorage.getItem(MK('parentToken')) || '';
 const P = (path, opts) => api(server() + path, opts);
 const STATUS = { pending: 'قيد الدراسة', accepted: 'مقبول', rejected: 'مرفوض', waiting: 'قائمة الانتظار' };
 const GENDER = { m: 'ذكر', f: 'أنثى' };
@@ -16,16 +16,22 @@ function age(bd) {
   if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--;
   return isNaN(a) ? '' : a + ' سنة';
 }
-function needServer() {
-  view().innerHTML = `<div class="card empty"><h2>👦 تسجيل طلبة القرآن الكريم</h2>
-    <p>هذه الخدمة تحتاج الاتصال بخادم المسجد عبر الإنترنت.</p>
-    <p class="hint">على الإدارة وضع رابط خادم المسجد (https) في إعدادات التطبيق.</p>
-    ${S.settings.assoc_phone ? `<a class="btn primary" href="${waLink('السلام عليكم، أريد تسجيل ابني في المدرسة القرآنية')}">💬 التسجيل عبر واتساب</a>` : ''}</div>`;
+async function needServer() {
+  // لا يوجد اتصال بخادم المسجد: الاستمارة متاحة دائماً، ويُرسل الطلب لاحقاً
+  view().innerHTML = `<div class="card"><h2>📖 تسجيل طلبة القرآن الكريم</h2>
+    <p>املأ استمارة التسجيل وأرفق صورة الطفل ووثائقه الآن، ولو دون إنترنت. يُحفظ الطلب في هاتفك ويُرسل إلى المسجد <b>تلقائياً بمجرد الاتصال</b>، ثم يصلك الرد (قبول، رفض، أو الفوج) في حسابك.</p>
+    <button class="btn primary block" id="regNow">📝 تسجيل طالب جديد</button>
+    ${S.settings.assoc_phone ? `<a class="btn block" style="margin-top:8px" href="${waLink('السلام عليكم، أريد تسجيل ابني في المدرسة القرآنية')}">💬 الاستفسار عبر واتساب</a>` : ''}
+    ${!homeId() ? `<p class="hint">لم تختر مسجدك بعد: <a href="#/mosques">🕌 اختر مسجدك</a> ليُرسل إليه الطلب.</p>` : ''}</div>
+  ${await outboxPanel()}`;
+  $('#regNow').onclick = () => registrationForm(router);
+  bindOutbox();
 }
 async function refreshMe() {
   if (!getAuthToken()) { S.me = null; return null; }
-  try { S.me = (await P('/api/me')).user; } catch (e) { S.me = null; }
-  if (!S.me) localStorage.removeItem('parentToken');
+  try { S.me = (await P('/api/me')).user; S.offline = false; }
+  catch (e) { S.me = null; if (e instanceof TypeError) { S.offline = true; return null; } }   // انقطاع: نحتفظ بالدخول
+  if (!S.me) localStorage.removeItem(MK('parentToken'));
   return S.me;
 }
 
@@ -48,6 +54,9 @@ const childForm = (c = {}) => `
   <div class="row">${F('birth_date', 'تاريخ الميلاد', c.birth_date, 'date', 'required')}${FS('gender', 'الجنس', GENDER, c.gender || 'm')}</div>
   <div class="row">${F('school_level', 'المستوى الدراسي', c.school_level, 'text', 'placeholder="مثال: السنة الثالثة ابتدائي"')}
   ${F('hifz_level', 'مقدار الحفظ الحالي', c.hifz_level, 'text', 'placeholder="مثال: جزء عمّ"')}</div>
+  <div class="row">${F('father_name', 'اسم الأب', c.father_name)}${F('mother_name', 'اسم ولقب الأم', c.mother_name)}</div>
+  <div class="row">${F('address', 'العنوان', c.address)}${F('phone2', 'هاتف ثانٍ (اختياري)', c.phone2, 'tel')}</div>
+  ${F('previous_school', 'درس من قبل في مدرسة قرآنية؟ (أين)', c.previous_school)}
   ${FT('health_notes', 'ملاحظات (صحية أو غيرها)', c.health_notes)}`;
 
 function statsStrip(st) {
@@ -61,7 +70,9 @@ function statsStrip(st) {
 routes['/account'] = async () => {
   if (!server()) return needServer();
   const me = await refreshMe();
-  if (!me) return authPage();
+  if (!me && (S.offline || S.online === false)) return needServer();
+  if (!me) { authPage(); const box = document.createElement('div'); box.innerHTML = await outboxPanel(); view().append(box); bindOutbox(); return; }
+  flushOutbox().catch(() => {});
   const [kids, unread] = await Promise.all([P('/api/children'), P('/api/messages/unread').catch(() => ({ unread: 0 }))]);
   const open = S.settings.registration_open !== '0';
   view().innerHTML = `
@@ -77,18 +88,38 @@ routes['/account'] = async () => {
         <dt>القاعة</dt><dd>${esc(c.room || '—')}</dd><dt>الأيام</dt><dd>${esc(c.days || '—')}</dd>
         <dt>التوقيت</dt><dd>${esc(c.time_from || '')} ${c.time_to ? '← ' + esc(c.time_to) : ''}</dd>` : ''}
       <dt>الحفظ</dt><dd>${esc(c.hifz_level || '—')}</dd><dt>تاريخ الطلب</dt><dd>${esc((c.created_at || '').slice(0, 10))}</dd></dl>
+      <div class="cfiles" data-files="${c.id}"></div>
       ${c.admin_reply ? `<div class="reply"><b>ردّ الإدارة:</b> ${esc(c.admin_reply)}</div>` : ''}
       ${c.progress ? `<div class="reply" style="border-color:var(--green3);background:var(--mint)"><b>تقييم المعلّم:</b> ${esc(c.progress)}</div>` : ''}
       ${c.status === 'accepted' ? statsStrip(c.stats) + `<a class="btn primary block" style="margin-top:10px" href="#/child?id=${c.id}">📒 دفتر المتابعة (الحضور، الحفظ، الملاحظات)</a>` : ''}
       ${c.status !== 'accepted' ? `<div class="row" style="margin-top:10px"><button class="btn sm" data-edit="${c.id}">تعديل</button>
+        <label class="btn sm">📎 إضافة صورة/وثيقة<input type="file" hidden accept="image/*,application/pdf" data-up="${c.id}"></label>
         <button class="btn sm ghost" data-del="${c.id}">حذف الطلب</button></div>` : ''}
     </div>`).join('')}</div>` : `<div class="empty">لم تسجّل أي طالب بعد.<br>اضغط «تسجيل طالب جديد» لتسجيل ابنك أو ابنتك في المدرسة القرآنية.</div>`}
-  </div>`;
-  $('#logout').onclick = async () => { try { await P('/api/logout', { method: 'POST' }); } catch (e) {} localStorage.removeItem('parentToken'); S.me = null; router(); };
+  </div>
+  ${await outboxPanel()}`;
+  bindOutbox();
+  // صور ووثائق كل طفل (تُجلب بالرمز ثم تُعرض)
+  kids.forEach(async c => {
+    const box = view().querySelector(`[data-files="${c.id}"]`); if (!box) return;
+    try {
+      const fs = await P(`/api/children/${c.id}/files`);
+      for (const f of fs) {
+        const r = await fetch(server() + `/api/children/${c.id}/files/${f.id}`, { headers: { Authorization: 'Bearer ' + getAuthToken() } });
+        const u = URL.createObjectURL(await r.blob());
+        box.insertAdjacentHTML('beforeend', f.mime.startsWith('image/') ? `<a href="${u}" target="_blank"><img src="${u}" alt=""><small>${esc(f.kind_ar)}</small></a>`
+          : `<a href="${u}" target="_blank"><span class="doc">📄</span><small>${esc(f.kind_ar)}</small></a>`);
+      }
+    } catch (e) {}
+  });
+  view().querySelectorAll('[data-up]').forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    const fd = new FormData(); fd.append('kind', /image/.test(f.type) ? 'photo' : 'other'); fd.append('file', await shrinkImage(f), f.name);
+    try { await P(`/api/children/${inp.dataset.up}/files`, { method: 'POST', body: fd }); toast('تم رفع الملف'); router(); } catch (e) { toast(e.message, 'err'); }
+  });
+  $('#logout').onclick = async () => { try { await P('/api/logout', { method: 'POST' }); } catch (e) {} localStorage.removeItem(MK('parentToken')); S.me = null; router(); };
   const add = $('#addKid');
-  if (add) add.onclick = () => modal('📖 تسجيل طالب في المدرسة القرآنية', childForm(), async d => {
-    await P('/api/children', { method: 'POST', body: d }); toast('تم إرسال طلب التسجيل، ستصلك رسالة بالرد'); router();
-  }, 'إرسال الطلب');
+  if (add) add.onclick = () => registrationForm(router);
   view().querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
     const c = kids.find(k => k.id == b.dataset.edit);
     modal('تعديل بيانات الطالب', childForm(c), async d => { await P('/api/children/' + c.id, { method: 'PUT', body: d }); toast('تم الحفظ'); router(); });
@@ -113,16 +144,19 @@ function authPage(mode) {
       ${F('password', 'كلمة المرور', '', 'password', `required minlength="6" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}"`)}
       <button class="btn primary block">${mode === 'login' ? 'دخول' : 'إنشاء الحساب'}</button>
     </form>
+    <div style="text-align:center;margin:14px 0 4px"><span class="hint">أو</span></div>
+    <button class="btn gold block" id="regDirect" type="button">📝 سجّل ابنك مباشرة (يُنشأ حسابك تلقائياً)</button>
     ${mode === 'login' ? `<p class="hint">نسيت كلمة المرور؟ تواصل مع إدارة المسجد${S.settings.assoc_phone ? ` (<a href="tel:${esc(S.settings.assoc_phone)}">${esc(S.settings.assoc_phone)}</a>)` : ''} لإعادة تعيينها.</p>` : ''}
   </div>`;
   view().querySelectorAll('.tabs button').forEach(b => b.onclick = () => authPage(b.dataset.m));
+  $('#regDirect').onclick = () => registrationForm(router);
   $('#authForm').onsubmit = async e => {
     e.preventDefault();
     try {
       const r = await P(mode === 'login' ? '/api/login' : '/api/register', { method: 'POST', body: formObj(e.target) });
       if (r.role && r.role !== 'parent') toast('حسابات الإدارة تُستعمل من برنامج المسجد، هنا تظهر صفحة وليّ الأمر فقط');
-      localStorage.setItem('parentToken', r.token);
-      location.hash = '#/account'; router();
+      localStorage.setItem(MK('parentToken'), r.token);
+      location.hash = '#/account'; router(); flushOutbox().catch(() => {});
     } catch (er) { toast(er.message, 'err'); }
   };
 }
@@ -183,7 +217,15 @@ function updateAccountBadge(n) {
 }
 async function checkMessages() {
   if (!server() || !getAuthToken()) return;
-  try { const u = (await P('/api/messages/unread')).unread; updateAccountBadge(u); } catch (e) {}
+  try {
+    const u = (await P('/api/messages/unread')).unread, prev = +localStorage.getItem(MK('unreadSeen')) || 0;
+    updateAccountBadge(u);
+    if (u > prev) {   // ردّ جديد من الإدارة (قبول، رفض، الفوج…)
+      toast('📩 وصلك ردّ من إدارة المسجد — افتح «حسابي»');
+      if (typeof localNotify === 'function') localNotify(S.settings.mosque_name || 'المسجد', 'وصلك ردّ جديد بخصوص التسجيل أو رسالة من الإدارة', 'msg', './#/messages');
+    }
+    localStorage.setItem(MK('unreadSeen'), u);
+  } catch (e) {}
 }
 window.addEventListener('hashchange', () => setTimeout(checkMessages, 300));
 setTimeout(checkMessages, 1500);

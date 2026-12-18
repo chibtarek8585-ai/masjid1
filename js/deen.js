@@ -1,7 +1,7 @@
 /* صفحات عامة لكل الناس: مواقيت الصلاة والتنبيهات، المصحف، الأذكار، الأذان */
 'use strict';
 const ASSET_BASE = window.ASSET_BASE || '/static/';
-const API_BASE = window.API_BASE ?? '';
+const apiBase = () => window.API_BASE || "";   // يتغيّر عند الانتقال إلى مسجد آخر
 
 /* ═════════════ الأذكار (نصوص من الكتاب والسنة) ═════════════ */
 // q: [سورة، من آية، إلى آية] → يُعرض من المصحف ويُتلى بصوت القارئ
@@ -234,17 +234,17 @@ async function pushSubscribe(prefs) {
   if (!window.isSecureContext) throw new Error('التنبيهات تعمل فقط عبر رابط https (نطاق المسجد)');
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') throw new Error('لم يُسمح بالإشعارات. فعّلها من إعدادات المتصفح لهذا الموقع');
-  const { key, available } = await api(API_BASE + '/api/push/key');
+  const { key, available } = await api(apiBase() + '/api/push/key');
   if (!available) throw new Error('خدمة التنبيهات غير مفعّلة على الخادم');
   const reg = await navigator.serviceWorker.ready;
   const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - key.length % 4) % 4)), c => c.charCodeAt(0));
   const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
-  await api(API_BASE + '/api/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), prefs } });
+  await api(apiBase() + '/api/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), prefs } });
   localStorage.setItem('pushPrefs', JSON.stringify(prefs)); localStorage.setItem('pushOn', '1');
 }
 async function pushUnsubscribe() {
   const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
-  if (sub) { await api(API_BASE + '/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }); await sub.unsubscribe(); }
+  if (sub) { await api(apiBase() + '/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }); await sub.unsubscribe(); }
   localStorage.removeItem('pushOn');
 }
 

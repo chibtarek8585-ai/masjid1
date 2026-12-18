@@ -52,6 +52,12 @@
   .hizb-grid button.on { background: var(--green3); color: #fff; border-color: var(--green3); }
   .hizb-grid button.cur { outline: 2px solid var(--gold); font-weight: 800; }
   @media (max-width: 860px) { .quick { grid-template-columns: repeat(4, 1fr) !important; } .quick a { font-size: .78rem; padding: 10px 2px; } .quick a span { font-size: 1.4rem; } }
+  .mbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--gold); color: #3a2c00; padding: 8px 14px; font-weight: 600; }
+  .mbar span { flex: 1; min-width: 180px; } .mbar.off { background: #fde8e8; color: #8a1c1c; }
+  .mrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; }
+  .mrow.cur { border: 2px solid var(--green3); } .mrow .mi { flex: 1; min-width: 160px; } .mrow .mi b { display: block; font-size: 1.08rem; }
+  .mrow .mi small { color: var(--muted); } .mrow .mb { display: flex; gap: 6px; flex-wrap: wrap; }
+  .install-card em { font-style: normal; font-size: 1.4rem; color: var(--green); }
 </style>
 </head>
 <body>
@@ -62,6 +68,7 @@
   <a class="btn sm" href="#/settings" title="الإعدادات" style="font-size:1.1rem;padding:4px 10px">⚙️</a>
   <button class="btn sm" id="installBtn" hidden>⬇ تثبيت التطبيق</button>
 </div></header>
+<div id="mbar"></div>
 <div class="layout">
   <aside class="side"><nav id="nav"></nav></aside>
   <main class="main" id="view"><div class="empty">جارٍ التحميل…</div></main>
@@ -69,9 +76,11 @@
 <nav id="tabbar"></nav>
 <script>window.ASSET_BASE = './'; window.SW_PATH = 'sw.js'; window.ADHAN_DEFAULT = 'audio/adhan.mp3'; window.ADHAN_FAJR_DEFAULT = 'audio/adhan_fajr.mp3';</script>
 <script src="config.js" onerror="void 0"></script>
+<script src="mosques.js" onerror="void 0"></script>
 <script src="js/common.js"></script>
 <script src="js/public.js"></script>
 <script src="js/account.js"></script>
+<script src="js/outbox.js"></script>
 <script src="js/deen.js"></script>
 <script src="js/contests.js"></script>
 <script src="quran/hizb.js"></script>

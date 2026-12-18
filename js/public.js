@@ -45,39 +45,178 @@ const DEFAULTS = {
   iqama_fajr: '20', iqama_dhuhr: '15', iqama_asr: '15', iqama_maghrib: '7', iqama_isha: '15', iqama_jumuah: '0', jumuah_time: '13:00',
   hijri_adjust: '0', ramadan_mode: 'auto', imsak_minutes: '10', tarawih_after_isha: '15', donation_visibility: 'public',
 };
-async function loadConfig() {
-  let cfg = window.MASJID_CONFIG || null;
-  if (!cfg && location.protocol.startsWith('http')) {
-    try { cfg = await (await fetch('config.json', { cache: 'no-cache' })).json(); } catch (e) { cfg = null; }
+/* ═════════ دليل المساجد: تطبيق واحد لكل المساجد ═════════
+   mosques.js يحوي قائمة المساجد (لكل مسجد خادمه). «مسجدي» يختاره الشخص (أو يُختار تلقائياً أول مرة).
+   عند دخول مسجد آخر (حسب موقع الهاتف) يتصل التطبيق بخادم ذلك المسجد تلقائياً، ويعود إلى «مسجدي» عند الخروج. */
+const readJSON = (k, d = null) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch (e) { return d; } };
+const sameUrl = (a, b) => String(a || '').replace(/\/+$/, '') === String(b || '').replace(/\/+$/, '');
+const MK = k => k + '@' + (S.mosqueId || 'local');            // مفتاح تخزين خاص بالمسجد الحالي
+function mosqueList() {
+  const list = (window.MASJID_LIST || []).filter(m => m && m.id && m.server_url).map(m => ({ ...m }));
+  // المساجد التي اتصل بها الهاتف من قبل تبقى محفوظة فيه (حتى لو لم تكن في الدليل)
+  for (const k of readJSON('knownMosques', [])) if (k && k.id && k.server_url && !list.some(m => m.id === k.id)) list.push({ ...k, saved: 1 });
+  const base = window.MASJID_CONFIG || readJSON('cfg') || {};
+  if (base.server_url && !list.some(m => sameUrl(m.server_url, base.server_url) || m.id === base.mosque_id)) {
+    const st = base.settings || {};
+    list.unshift({ id: base.mosque_id || 'main', name: st.mosque_name || 'مسجدي', city: st.city || '', lat: +st.latitude, lng: +st.longitude, radius: 150, server_url: base.server_url });
   }
-  if (cfg) { try { localStorage.setItem('cfg', JSON.stringify(cfg)); } catch (e) {} }
-  else { try { cfg = JSON.parse(localStorage.getItem('cfg') || 'null'); } catch (e) { cfg = null; } }
-  cfg = cfg || {};
-  S.config = cfg;
+  return list;
+}
+const findMosque = id => mosqueList().find(m => m.id === id) || null;
+const homeId = () => localStorage.getItem('homeMosque') || '';
+function distM(a1, o1, a2, o2) {
+  const R = 6371000, r = x => x * Math.PI / 180, dA = r(a2 - a1), dO = r(o2 - o1);
+  const h = Math.sin(dA / 2) ** 2 + Math.cos(r(a1)) * Math.cos(r(a2)) * Math.sin(dO / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const fmtDist = d => d < 1000 ? Math.round(d) + ' م' : (d / 1000).toFixed(d < 10000 ? 1 : 0) + ' كم';
+
+function applyConfig(cfg) {
+  S.config = cfg || {};
   S.settings = { ...DEFAULTS };
-  for (const [k, v] of Object.entries(cfg.settings || {})) if (v !== '' && v != null) S.settings[k] = v;
-  for (const [k, v] of Object.entries(cfg.media || {})) if (v) S.settings[k] = v;
+  for (const [k, v] of Object.entries(S.config.settings || {})) if (v !== '' && v != null) S.settings[k] = v;
+  for (const [k, v] of Object.entries(S.config.media || {})) if (v) S.settings[k] = v;
   for (const k of ['adhan_audio', 'adhan_fajr_audio', 'mosque_logo', 'association_logo']) if (S.settings[k]) S.settings[k] = media(S.settings[k]);
   S.mosqueSettings = { ...S.settings };            // إعدادات المسجد الأصلية (للرجوع إليها)
-  applyUserPrefs();
+  if (S.visiting) { S.settings = { ...S.mosqueSettings }; window.TIME_12H = userPrefs().time12 === '1'; }  // في مسجد آخر: مواقيته وإقامته كما هي
+  else applyUserPrefs();
   window.NO_PUSH = !server();
   window.NO_SERVER_CONTESTS = true;
   window.API_BASE = server();
   const st = S.settings;
   $('#brandName').textContent = st.mosque_name || 'مسجد';
-  $('#brandAssoc').textContent = st.association_name || '';
+  $('#brandAssoc').textContent = S.visiting ? '📍 أنت في هذا المسجد الآن' : (st.association_name || '');
   document.title = st.mosque_name || 'مسجد';
-  if (st.mosque_logo) $('#brandLogo').src = media(st.mosque_logo);
+  $('#brandLogo').src = st.mosque_logo ? media(st.mosque_logo) : 'icons/icon-192.png';
+}
+
+async function fetchLive(m, ms = 7000) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(m.server_url.replace(/\/+$/, '') + '/api/public/app-config', { signal: ctl.signal, cache: 'no-cache' });
+    if (!r.ok) throw new Error(r.status);
+    const live = await r.json();
+    live.server_url = m.server_url;                // العنوان المعتمد في الدليل
+    localStorage.setItem('cfg@' + m.id, JSON.stringify(live));
+    if (m.id !== '_tmp') rememberMosque({ ...m, ...(live.entry || {}), id: m.id, server_url: m.server_url });
+    S.online = true;
+    return live;
+  } catch (e) { S.online = false; return null; } finally { clearTimeout(t); }
+}
+
+/* حفظ بيانات الاتصال بالمسجد في الهاتف (الاسم، الموقع، عنوان الخادم) */
+function rememberMosque(e) {
+  if (!e || !e.id || !e.server_url) return;
+  const known = readJSON('knownMosques', []).filter(k => k.id !== e.id);
+  known.push({ id: e.id, name: e.name || '', city: e.city || '', lat: +e.lat || 0, lng: +e.lng || 0, radius: +e.radius || 150, server_url: e.server_url, at: Date.now() });
+  localStorage.setItem('knownMosques', JSON.stringify(known.slice(-50)));
+}
+function forgetMosque(id) {
+  localStorage.setItem('knownMosques', JSON.stringify(readJSON('knownMosques', []).filter(k => k.id !== id)));
+  for (const k of ['cfg@', 'newsCache@', 'seenNews@', 'parentToken@']) localStorage.removeItem(k + id);
+  if (homeId() === id) localStorage.removeItem('homeMosque');
+}
+/* الاتصال بمسجد من رابطه مباشرة (رمز QR داخل المسجد: ?s=https://نطاق-المسجد) */
+async function connectByUrl(url) {
+  url = String(url || '').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//.test(url)) url = 'https://' + url;
+  const live = await fetchLive({ id: '_tmp', server_url: url }, 10000);
+  localStorage.removeItem('cfg@_tmp');
+  if (!live || !live.entry) throw new Error('تعذّر الاتصال بخادم المسجد. تأكد من العنوان ومن الإنترنت');
+  const e = { ...live.entry, server_url: url };
+  rememberMosque(e);
+  localStorage.setItem('cfg@' + e.id, JSON.stringify({ ...live, server_url: url }));
+  return e;
+}
+
+async function loadConfig() {
+  let base = window.MASJID_CONFIG || null;
+  if (!base && location.protocol.startsWith('http')) {
+    try { base = await (await fetch('config.json', { cache: 'no-cache' })).json(); } catch (e) { base = null; }
+  }
+  if (base) { try { localStorage.setItem('cfg', JSON.stringify(base)); } catch (e) {} }
+  else base = readJSON('cfg', {});
+  window.MASJID_CONFIG = base;
+  // رابط من رمز QR داخل المسجد: ?m=معرّف_المسجد
+  const qs = new URLSearchParams(location.search), qsrv = qs.get('s');
+  let qm = qs.get('m');
+  if (qsrv) { try { qm = (await connectByUrl(qsrv)).id; } catch (e) { setTimeout(() => toast(e.message, 'err'), 500); } }
+  if (qm || qsrv) history.replaceState(null, '', location.pathname + location.hash);
+  if (qm && findMosque(qm)) { if (!homeId()) localStorage.setItem('homeMosque', qm); else if (qm !== homeId()) S.visiting = qm; }
+  if (!homeId()) { const l = mosqueList(); if (l.length === 1 || (base.server_url && l[0])) localStorage.setItem('homeMosque', l[0].id); }
+  // ترحيل حساب وليّ الأمر القديم إلى «مسجدي»
+  if (localStorage.getItem('parentToken') && homeId()) { localStorage.setItem('parentToken@' + homeId(), localStorage.getItem('parentToken')); localStorage.removeItem('parentToken'); }
+  await useMosque(S.visiting || homeId(), false);
+}
+
+/* التحويل إلى مسجد (بالمعرّف) — يُعيد رسم الصفحة */
+async function useMosque(id, render = true) {
+  const m = findMosque(id);
+  S.mosqueId = m ? m.id : '';
+  S.visiting = m && m.id !== homeId() ? m.id : '';
+  S.me = null;
+  if (!m) { applyConfig(window.MASJID_CONFIG || {}); if (render) await router(); return; }
+  const cached = readJSON('cfg@' + m.id);
+  const fallback = { server_url: m.server_url, mosque_id: m.id, settings: { mosque_name: m.name, city: m.city || '', latitude: String(m.lat || ''), longitude: String(m.lng || '') }, news: [] };
+  if (cached) {
+    applyConfig({ ...cached, server_url: m.server_url });
+    if (render) await router();
+    fetchLive(m).then(live => { if (live && S.mosqueId === m.id && JSON.stringify(live.settings) !== JSON.stringify(cached.settings)) { applyConfig(live); router(); } });
+  } else {
+    applyConfig(fallback);
+    const live = await fetchLive(m);
+    if (live && S.mosqueId === m.id) applyConfig(live);
+    if (render) await router();
+  }
+}
+
+function setHome(id) {
+  localStorage.setItem('homeMosque', id);
+  if (localStorage.getItem('pushOn') === '1') toast('لتصلك تنبيهات «مسجدك» الجديد: المواقيت ← فعّل التنبيهات من جديد');
+}
+
+/* ── الاتصال التلقائي حسب موقع الهاتف ── */
+const GEO = { watch: null, last: null };
+const autoOn = () => localStorage.getItem('autoConnect') !== '0';
+function geoMosques() { return mosqueList().filter(m => isFinite(+m.lat) && isFinite(+m.lng) && (+m.lat || +m.lng)); }
+async function onPosition(p) {
+  const { latitude: la, longitude: lo, accuracy } = p.coords;
+  GEO.last = { la, lo, at: Date.now() };
+  if (!autoOn() || accuracy > 400) return;
+  const list = geoMosques().map(m => ({ m, d: distM(la, lo, +m.lat, +m.lng) })).sort((a, b) => a.d - b.d);
+  const inside = list.find(x => x.d <= (+x.m.radius || 150) + Math.min(accuracy, 100));
+  if (inside) {
+    if (!homeId()) { setHome(inside.m.id); toast('🕌 تم اختيار «' + inside.m.name + '» مسجداً لك'); }
+    if (inside.m.id !== S.mosqueId) {
+      await useMosque(inside.m.id);
+      if (S.visiting) toast('📍 أنت الآن في «' + inside.m.name + '» — تم الاتصال به');
+    }
+  } else if (S.visiting) {
+    const cur = list.find(x => x.m.id === S.visiting);
+    if (!cur || cur.d > (+cur.m.radius || 150) * 1.6 + 100) {     // هامش حتى لا يتقلّب عند حافة المسجد
+      const h = findMosque(homeId());
+      await useMosque(homeId());
+      toast('🏠 عدت إلى ' + (h ? '«' + h.name + '»' : 'مسجدك'));
+    }
+  }
+}
+function startGeo(ask) {
+  if (!('geolocation' in navigator) || !geoMosques().length) return;
+  if (ask) navigator.geolocation.getCurrentPosition(p => { onPosition(p); localStorage.setItem('geoAsked', '1'); startGeo(false); }, () => toast('لم يُسمح بتحديد الموقع. فعّله من إعدادات المتصفح', 'err'), { enableHighAccuracy: true, timeout: 15000 });
+  if (GEO.watch == null && !ask) GEO.watch = navigator.geolocation.watchPosition(onPosition, () => {}, { enableHighAccuracy: true, maximumAge: 60000, timeout: 30000 });
+}
+async function geoState() {
+  try { return (await navigator.permissions.query({ name: 'geolocation' })).state; } catch (e) { return localStorage.getItem('geoAsked') ? 'granted' : 'prompt'; }
 }
 
 async function loadNews() {
   if (server()) {
     try {
       const n = await api(server() + '/api/public/announcements?limit=100');
-      localStorage.setItem('newsCache', JSON.stringify(n));
+      localStorage.setItem(MK('newsCache'), JSON.stringify(n));
       return n.map(a => ({ ...a, image: media(a.image) }));
     } catch (e) {
-      const c = localStorage.getItem('newsCache');
+      const c = localStorage.getItem(MK('newsCache'));
       if (c) return JSON.parse(c).map(a => ({ ...a, image: media(a.image) }));
     }
   }
@@ -86,7 +225,7 @@ async function loadNews() {
 
 function buildNav(route) {
   const L = (h, t) => `<a href="#${h}" class="${route === h ? 'on' : ''}">${t}</a>`;
-  $('#nav').innerHTML = L('/', '🏠 الرئيسية') + L('/account', '📖 تسجيل طلبة القرآن (حسابي)') + L('/news', '📰 أخبار المسجد') + L('/prayer', '🕰 المواقيت والتنبيهات والأذان')
+  $('#nav').innerHTML = L('/', '🏠 الرئيسية') + L('/mosques', '🕌 المساجد (مسجدي)') + L('/account', '📖 تسجيل طلبة القرآن (حسابي)') + L('/news', '📰 أخبار المسجد') + L('/prayer', '🕰 المواقيت والتنبيهات والأذان')
     + L('/quran', '📖 المصحف الشريف') + L('/ramadan', '🌙 رمضان والوِرد') + L('/adhkar', '📿 الأذكار') + L('/contests', '🏆 المسابقات') + L('/volunteer', '🤝 التطوع والانخراط والتبرع')
     + L('/settings', '⚙️ الإعدادات (المواقيت والساعة)') + L('/about', 'ℹ️ عن المسجد');
   $('#tabbar').innerHTML = [['/', '🏠', 'الرئيسية'], ['/prayer', '🕰', 'المواقيت'], ['/quran', '📖', 'المصحف'], ['/adhkar', '📿', 'الأذكار'], ['/news', '📰', 'الأخبار'], ['/account', '👦', 'حسابي']]
@@ -97,6 +236,7 @@ async function router() {
   const route = (location.hash || '#/').slice(1).split('?')[0] || '/';
   $('.side').classList.remove('open');
   buildNav(route);
+  mosqueBar();
   try { await (routes[route] || routes['/'])(); }
   catch (e) { view().innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }
   window.scrollTo(0, 0);
@@ -129,6 +269,8 @@ routes['/'] = async () => {
   ${(() => { const w = whiteDaysInfo(s); return w ? `<a class="card white-days" href="#/prayer"><span>🌕</span><div><b>${w.text}</b><small>اضغط لضبط تذكير الصيام</small></div></a>` : ''; })()}
   ${isStandalone() ? '' : `<div class="card install-card"><span>📲</span><div><b>ثبّت تطبيق ${esc(s.mosque_name || 'المسجد')} على هاتفك</b><small>أيقونة على الشاشة، يعمل دون إنترنت، وتصلك الإشعارات</small></div>
     <button class="btn primary" onclick="document.getElementById('installBtn').click()">تثبيت</button></div>`}
+  ${mosqueList().length > 1 || (mosqueList().length && !homeId()) ? `<a class="card install-card" href="#/mosques"><span>🕌</span><div><b>${homeId() ? 'مسجدي: ' + esc((findMosque(homeId()) || {}).name || '') : 'اختر مسجدك'}</b>
+    <small>${localStorage.getItem('geoAsked') ? 'الاتصال التلقائي بالمسجد الذي تدخله مفعّل' : 'فعّل الاتصال التلقائي بالمسجد الذي تدخله'}</small></div><em>←</em></a>` : ''}
   <a class="cta" href="#/account"><span>📖</span><div><b>تسجيل طلبة القرآن الكريم</b><small>سجّل أبناءك وتابع حضورهم وحفظهم وملاحظات المعلّم</small></div><em>←</em></a>
   <div class="quick">
     <a href="#/quran"><span>📖</span>المصحف</a><a href="#/adhkar?c=morning"><span>🌅</span>أذكار الصباح</a>
@@ -347,6 +489,52 @@ routes['/guide'] = async () => {
   </article>`;
 };
 
+function mosqueBar() {
+  const bar = $('#mbar'); if (!bar) return;
+  const v = S.visiting && findMosque(S.visiting), h = findMosque(homeId());
+  bar.innerHTML = v ? `<div class="mbar"><span>📍 أنت الآن في <b>${esc(v.name)}</b> — متصل بخادمه</span>
+      ${h ? `<button class="btn sm" id="mbHome">🏠 ${esc(h.name)}</button>` : ''}<button class="btn sm primary" id="mbSet">اجعله مسجدي</button></div>`
+    : (S.mosqueId && S.online === false ? `<div class="mbar off"><span>⚠️ خادم المسجد غير متاح الآن — تُعرض آخر نسخة محفوظة</span></div>` : '');
+  const hb = $('#mbHome'); if (hb) hb.onclick = () => useMosque(homeId());
+  const sb = $('#mbSet'); if (sb) sb.onclick = async () => { setHome(S.visiting); toast('✔ أصبح «' + v.name + '» مسجدك'); await useMosque(homeId()); };
+}
+
+routes['/mosques'] = async () => {
+  const list = mosqueList(), here = GEO.last;
+  const rows = list.map(m => ({ m, d: here && isFinite(+m.lat) && (+m.lat || +m.lng) ? distM(here.la, here.lo, +m.lat, +m.lng) : null }))
+    .sort((a, b) => (a.d ?? 1e12) - (b.d ?? 1e12));
+  const state = await geoState(), q = ($('#mq') || {}).value || '';
+  view().innerHTML = `<div class="card"><h2>🕌 المساجد</h2>
+    <p class="hint">تطبيق واحد لكل المساجد. اختر «مسجدي» لترى أخباره ومواقيته وتسجّل أبناءك فيه. وعندما تدخل مسجداً آخر من الدليل، يتصل هاتفك به تلقائياً ثم يعود إلى مسجدك عند خروجك.</p>
+    <label class="chk" style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="autoC" ${autoOn() ? 'checked' : ''}> <b>📍 الاتصال التلقائي بالمسجد الذي أنا فيه</b></label>
+    ${autoOn() && state !== 'granted' && geoMosques().length ? `<button class="btn primary" id="geoAsk">📍 السماح بتحديد الموقع</button>
+      <p class="hint">يُستعمل الموقع داخل هاتفك فقط لمعرفة أقرب مسجد، ولا يُرسل إلى أي جهة.</p>` : ''}
+    ${state === 'denied' ? '<p class="hint" style="color:#b00">تحديد الموقع ممنوع لهذا التطبيق. فعّله من إعدادات المتصفح ← إعدادات المواقع ← الموقع.</p>' : ''}
+    <details style="margin-top:8px"><summary><b>➕ إضافة مسجد بعنوان خادمه</b></summary>
+      <div class="row" style="margin-top:8px"><input id="murl" dir="ltr" placeholder="https://masjid-xxx.com"><button class="btn primary" id="maddBtn">اتصال</button></div>
+      <p class="hint">أو امسح رمز QR الموجود في المسجد. بعد أول اتصال يبقى المسجد محفوظاً في هاتفك.</p></details>
+    ${list.length > 6 ? `<input id="mq" placeholder="🔎 ابحث باسم المسجد أو المدينة" value="${esc(q)}" style="margin-top:8px">` : ''}
+  </div>
+  <div id="mlist">${rows.length ? rows.map(({ m, d }) => `<div class="card mrow ${m.id === S.mosqueId ? 'cur' : ''}" data-n="${esc((m.name + ' ' + (m.city || '')).toLowerCase())}">
+      <div class="mi"><b>${esc(m.name)}</b><small>${esc(m.city || '')}${d != null ? ' — ' + fmtDist(d) : ''}</small>
+        <div>${m.id === homeId() ? '<span class="badge accepted">🏠 مسجدي</span> ' : ''}${m.id === S.mosqueId ? '<span class="badge">متصل الآن</span>' : ''}</div></div>
+      <div class="mb">${m.id !== S.mosqueId ? `<button class="btn sm" data-open="${esc(m.id)}">فتح</button>` : ''}
+        ${m.id !== homeId() ? `<button class="btn sm primary" data-home="${esc(m.id)}">اجعله مسجدي</button>` : ''}
+        ${m.saved && m.id !== homeId() ? `<button class="btn sm ghost" data-forget="${esc(m.id)}" title="حذف من هاتفي">🗑</button>` : ''}
+        ${isFinite(+m.lat) && +m.lat ? `<a class="btn sm ghost" target="_blank" href="https://www.google.com/maps?q=${+m.lat},${+m.lng}">🗺</a>` : ''}</div></div>`).join('')
+    : `<div class="card empty">لا توجد مساجد في الدليل بعد.<div class="hint">يضيفها مسؤول التطبيق في الملف mosques.js</div></div>`}</div>`;
+  $('#autoC').onchange = e => { localStorage.setItem('autoConnect', e.target.checked ? '1' : '0'); if (e.target.checked) startGeo(false); else if (S.visiting) useMosque(homeId()); else router(); };
+  const ga = $('#geoAsk'); if (ga) ga.onclick = () => startGeo(true);
+  const mq = $('#mq'); if (mq) mq.oninput = () => document.querySelectorAll('.mrow').forEach(r => { r.hidden = !r.dataset.n.includes(mq.value.trim().toLowerCase()); });
+  $('#maddBtn').onclick = async () => {
+    try { const e = await connectByUrl($('#murl').value); if (!homeId()) setHome(e.id); toast('✔ تم الاتصال بـ«' + e.name + '» وحُفظ في هاتفك'); await useMosque(e.id); }
+    catch (er) { toast(er.message, 'err'); }
+  };
+  document.querySelectorAll('[data-forget]').forEach(b => b.onclick = () => { if (confirm('حذف هذا المسجد وبيانات الاتصال به من هاتفك؟')) { forgetMosque(b.dataset.forget); if (S.mosqueId === b.dataset.forget) useMosque(homeId()); else router(); } });
+  document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => useMosque(b.dataset.open));
+  document.querySelectorAll('[data-home]').forEach(b => b.onclick = async () => { const m = findMosque(b.dataset.home); setHome(m.id); toast('✔ أصبح «' + m.name + '» مسجدك'); await useMosque(m.id); });
+};
+
 routes['/about'] = async () => {
   const s = S.settings;
   view().innerHTML = `<div class="card" style="max-width:640px"><h2>ℹ️ ${esc(s.mosque_name || 'المسجد')}</h2>
@@ -372,8 +560,8 @@ let unseen = 0;
 async function checkNews(first) {
   const news = await loadNews();
   const maxId = Math.max(0, ...news.map(a => +a.id || 0));
-  const seen = +localStorage.getItem('seenNews') || 0;
-  if (first && !seen) { localStorage.setItem('seenNews', maxId); return; }
+  const seen = +localStorage.getItem(MK('seenNews')) || 0;
+  if (first && !seen) { localStorage.setItem(MK('seenNews'), maxId); return; }
   const fresh = news.filter(a => +a.id > seen);
   unseen = fresh.length;
   markTab();
@@ -392,13 +580,15 @@ function markTab() {
 }
 window.addEventListener('hashchange', () => {
   if (location.hash.startsWith('#/news')) {
-    loadNews().then(n => { localStorage.setItem('seenNews', Math.max(0, ...n.map(a => +a.id || 0))); unseen = 0; markTab(); });
+    loadNews().then(n => { localStorage.setItem(MK('seenNews'), Math.max(0, ...n.map(a => +a.id || 0))); unseen = 0; markTab(); });
   } else setTimeout(markTab, 50);
 });
 
 // البدء بعد تحميل كل الملفات (الحساب، المصحف، المسابقات…)
 window.addEventListener('DOMContentLoaded', async () => {
   await loadConfig(); await router();
+  if (autoOn() && (await geoState()) === 'granted') startGeo(false);
+  setTimeout(() => flushOutbox().catch(() => {}), 2500);
   checkNews(true).catch(() => {});
   setInterval(() => checkNews(false).catch(() => {}), 3 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkNews(false).catch(() => {}); });

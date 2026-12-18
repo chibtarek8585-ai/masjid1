@@ -294,13 +294,33 @@ function playAdhan(k, quiet) {
   });
   return true;
 }
-async function localNotify(title, body, tag, url) {
+/* نغمة تنبيه قصيرة (تُولَّد داخل الهاتف، لا تحتاج ملفاً ولا إنترنت) */
+let chimeCtx = null;
+function chime(times = 2) {
+  try {
+    chimeCtx = chimeCtx || new (window.AudioContext || window.webkitAudioContext)();
+    chimeCtx.resume();
+    const vol = +AL.get('chimeVol', '0.8');
+    for (let r = 0; r < times; r++) [784, 988, 1175].forEach((f, i) => {
+      const t = chimeCtx.currentTime + r * 1.4 + i * 0.28, o = chimeCtx.createOscillator(), g = chimeCtx.createGain();
+      o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(chimeCtx.destination);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * vol, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+      o.start(t); o.stop(t + 1.2);
+    });
+  } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
+}
+// المتصفح يمنع الصوت قبل أول لمسة: نجهّز الصوت عند أول لمسة للشاشة
+document.addEventListener('pointerdown', () => { try { chimeCtx = chimeCtx || new (window.AudioContext || window.webkitAudioContext)(); chimeCtx.resume(); } catch (e) {} }, { once: true });
+
+async function localNotify(title, body, tag, url, important) {
   if (AL.get('notify', '0') !== '1' || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const icon = (window.ASSET_BASE || '/static/') === './' ? 'icons/icon-192.png' : '/static/icons/icon-192.png';
   try {
     const reg = await navigator.serviceWorker.ready;
-    reg.showNotification(title, { body, tag, renotify: true, dir: 'rtl', lang: 'ar', icon: (window.ASSET_BASE || '/static/') === './' ? 'icons/icon-192.png' : '/static/icons/icon-192.png',
-      vibrate: [300, 150, 300], data: { url: url || './#/prayer' } });
-  } catch (e) { try { new Notification(title, { body }); } catch (er) {} }
+    await reg.showNotification(title, { body, tag, renotify: true, silent: false, requireInteraction: !!important, dir: 'rtl', lang: 'ar', icon, badge: icon,
+      vibrate: [400, 200, 400, 200, 400], data: { url: url || './#/prayer' } });
+  } catch (e) { try { new Notification(title, { body, icon, silent: false }); } catch (er) {} }
 }
 
 routes['/prayer'] = async () => {
@@ -325,8 +345,13 @@ routes['/prayer'] = async () => {
     <label class="check big"><input type="checkbox" id="alAdhan" ${AL.get('adhan', '1') === '1' ? 'checked' : ''}> 📢 رفع الأذان بالصوت عند دخول وقت كل صلاة</label>
     <label class="check big"><input type="checkbox" id="alNotify" ${AL.get('notify', '0') === '1' ? 'checked' : ''}> 🔔 إشعار على الهاتف عند الأذان</label>
     <div class="row" style="margin:6px 0 10px">
-      <div class="field" style="margin:0;max-width:260px">${FS('alBefore', 'تذكير قبل الأذان', { 0: 'بدون', 5: 'قبل 5 دقائق', 10: 'قبل 10 دقائق', 15: 'قبل 15 دقيقة', 20: 'قبل 20 دقيقة', 30: 'قبل 30 دقيقة' }, AL.get('before', '0'))}</div>
+      <div class="field" style="margin:0;max-width:260px">${FS('alBefore', 'تذكير قبل الأذان', { 0: 'بدون', 5: 'قبل 5 دقائق', 10: 'قبل 10 دقائق', 15: 'قبل 15 دقيقة', 20: 'قبل 20 دقيقة', 30: 'قبل 30 دقيقة' }, AL.get('before', '10'))}</div>
+      <label class="check"><input type="checkbox" id="alChime" ${AL.get('chime', '1') === '1' ? 'checked' : ''}> 🔊 نغمة واهتزاز مع التذكير</label>
+      <button type="button" class="btn sm" id="alTest">🔔 تجربة التنبيه الآن</button>
     </div>
+    <div class="hint" style="background:#fff8e1;padding:8px 10px;border-radius:8px;margin-bottom:8px">ℹ️ داخل التطبيق: يعمل التنبيه والأذان ما دام التطبيق مفتوحاً أو في الخلفية قليلاً.
+      ${(typeof server === 'function' ? !server() : false) ? 'وحتى تصلك التنبيهات <b>والهاتف مقفل والتطبيق مغلق</b>، اتصل بخادم مسجدك (🕌 المساجد)، أو أضفها إلى منبّهات تقويم الهاتف:' : 'وعند الاتصال بخادم المسجد تصلك أيضاً والتطبيق مغلق — فعّلها من «تفعيل التنبيهات» أسفله.'}
+      <div style="margin-top:6px"><button type="button" class="btn sm gold" id="alIcs">📅 إضافة تنبيهات 30 يوماً إلى تقويم الهاتف</button></div></div>
     <div class="row">${PRAYER5.map(k => `<label class="check"><input type="checkbox" data-alp="${k}" ${AL.get('p_' + k, '1') === '1' ? 'checked' : ''}> ${PRAYERS.find(p => p.k === k).ar}</label>`).join('')}</div>
     <div class="row" style="margin-top:10px"><button class="btn" id="testAdhan">▶ استمع للأذان</button><button class="btn ghost" id="stopAdhan">■ إيقاف</button></div>
     <div class="adhan-box">
@@ -389,6 +414,13 @@ routes['/prayer'] = async () => {
     } else AL.set('notify', '0');
   };
   view().querySelector('select[name=alBefore]').onchange = e => AL.set('before', e.target.value);
+  $('#alChime').onchange = e => AL.set('chime', e.target.checked ? '1' : '0');
+  $('#alTest').onclick = async () => {
+    chime(2); toast('⏰ هكذا يكون التذكير قبل الأذان');
+    if (AL.get('notify', '0') !== '1') toast('فعّل «🔔 إشعار على الهاتف» ليظهر الإشعار أيضاً', 'err');
+    else localNotify(S.settings.mosque_name || 'مسجد', '⏰ تجربة: بقي 10 دقائق على أذان الصلاة', 'test-' + Date.now());
+  };
+  $('#alIcs').onclick = () => downloadPrayerIcs();
   view().querySelectorAll('[data-alp]').forEach(c => c.onchange = () => AL.set('p_' + c.dataset.alp, c.checked ? '1' : '0'));
   $('#alWhite').onchange = e => AL.set('white', e.target.checked ? '1' : '0');
   $('#alMonThu').onchange = e => AL.set('monthu', e.target.checked ? '1' : '0');
@@ -438,21 +470,30 @@ routes['/prayer'] = async () => {
 
 /* ── محرّك التنبيهات داخل الهاتف: الأذان، التذكير قبله، الأيام البيض، الاثنين والخميس ── */
 const fired = new Set();
-function once(key, fn) { if (fired.has(key)) return; fired.add(key); fn(); }
+function once(key, fn) {
+  if (fired.has(key) || localStorage.getItem('al_fired_' + key)) return;
+  fired.add(key); try { localStorage.setItem('al_fired_' + key, '1'); } catch (e) {} fn();
+}
+// تنظيف مفاتيح الأيام السابقة
+try { const today = new Date().toDateString(); if (localStorage.getItem('al_fired_day') !== today) { Object.keys(localStorage).filter(k => k.startsWith('al_fired_')).forEach(k => localStorage.removeItem(k)); localStorage.setItem('al_fired_day', today); } } catch (e) {}
+// الهاتف يبطئ المؤقتات أحياناً: نقبل التنبيه إذا فاتت لحظته بثلاث دقائق على الأكثر
+const due = (now, target) => now >= target && now - target <= 3;
 function alertTick() {
   const s = S.settings; if (!s || !s.latitude) return;
   const n = mosqueNow(s), day = `${n.y}-${n.m}-${n.d}`, name = s.mosque_name || 'مسجد';
-  const sch = todaySchedule(s), before = +AL.get('before', '0');
+  const sch = todaySchedule(s), before = +AL.get('before', '10');
   for (const p of sch) {
     if (p.k === 'sunrise' || AL.get('p_' + p.k, '1') !== '1') continue;
-    if (n.mins === p.adhan) once(`${day}-${p.k}-adhan`, () => {
+    if (due(n.mins, p.adhan)) once(`${day}-${p.k}-adhan`, () => {
       toast(`🕌 حان الآن موعد أذان ${p.name}`);
-      if (AL.get('adhan', '1') === '1') playAdhan(p.k, true);
-      localNotify(name, `حان الآن موعد أذان ${p.name}` + (p.iqDelay ? ` — الإقامة بعد ${p.iqDelay} دقيقة` : ''), 'prayer-' + p.k);
+      if (!(AL.get('adhan', '1') === '1' && playAdhan(p.k, true))) chime(3);
+      localNotify(name, `🕌 حان الآن موعد أذان ${p.name}` + (p.iqDelay ? ` — الإقامة بعد ${p.iqDelay} دقيقة` : ''), 'prayer-' + p.k, null, true);
     });
-    if (before && n.mins === p.adhan - before) once(`${day}-${p.k}-before`, () => {
-      toast(`⏰ بقي ${before} دقائق على أذان ${p.name}`);
-      localNotify(name, `بقي ${before} دقائق على أذان ${p.name}`, 'before-' + p.k);
+    else if (before && due(n.mins, p.adhan - before) && n.mins < p.adhan) once(`${day}-${p.k}-before`, () => {
+      const left = p.adhan - n.mins;
+      toast(`⏰ بقي ${left} دقائق على أذان ${p.name}`);
+      if (AL.get('chime', '1') === '1') chime(2);
+      localNotify(name, `⏰ بقي ${left} دقائق على أذان ${p.name}`, 'before-' + p.k);
     });
   }
   // تذكير الصيام بعد صلاة المغرب (بداية الليلة الهجرية)، أو عند فتح التطبيق بعدها
@@ -468,6 +509,32 @@ function alertTick() {
   }
 }
 function onceDay(key, fn) { if (localStorage.getItem('al_done_' + key)) return; localStorage.setItem('al_done_' + key, '1'); fn(); }
-setInterval(alertTick, 10000);
+setInterval(alertTick, 5000);
 setTimeout(alertTick, 3000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') alertTick(); });
+
+/* تنبيهات تعمل والتطبيق مغلق دون خادم: ملف تقويم (ics) فيه مواقيت 30 يوماً مع منبّه قبل الأذان وعنده */
+function downloadPrayerIcs() {
+  const s = S.settings, before = +AL.get('before', '10'), n = mosqueNow(s), tz = +s.timezone || 1;
+  const pad2 = x => String(x).padStart(2, '0');
+  const stamp = (y, m, d, mins) => { // وقت المسجد ← توقيت عالمي UTC
+    const t = new Date(Date.UTC(y, m - 1, d, 0, mins - tz * 60));
+    return `${t.getUTCFullYear()}${pad2(t.getUTCMonth() + 1)}${pad2(t.getUTCDate())}T${pad2(t.getUTCHours())}${pad2(t.getUTCMinutes())}00Z`;
+  };
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Masjid//Prayer//AR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:مواقيت الصلاة — ' + (s.mosque_name || 'المسجد')];
+  for (let i = 0; i < 30; i++) {
+    const d = new Date(Date.UTC(n.y, n.m - 1, n.d + i)), y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, dd = d.getUTCDate();
+    for (const p of todaySchedule(s, i)) {
+      if (p.k === 'sunrise' || AL.get('p_' + p.k, '1') !== '1') continue;
+      L.push('BEGIN:VEVENT', `UID:${y}${m}${dd}-${p.k}@masjid`, `DTSTAMP:${stamp(n.y, n.m, n.d, n.mins)}`, `DTSTART:${stamp(y, m, dd, p.adhan)}`,
+        `DTEND:${stamp(y, m, dd, p.adhan + 10)}`, `SUMMARY:🕌 أذان ${p.name}`, `DESCRIPTION:${s.mosque_name || ''}${p.iqama ? ' — الإقامة ' + fmtMin(p.iqama) : ''}`,
+        'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:أذان ${p.name}`, 'TRIGGER:PT0M', 'END:VALARM');
+      if (before) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:بقي ${before} دقائق على أذان ${p.name}`, `TRIGGER:-PT${before}M`, 'END:VALARM');
+      L.push('END:VEVENT');
+    }
+  }
+  L.push('END:VCALENDAR');
+  const blob = new Blob([L.join('\r\n')], { type: 'text/calendar' }), a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'mawaqit-salat.ics'; document.body.appendChild(a); a.click(); a.remove();
+  toast('افتح الملف المنزَّل واختر «التقويم» لإضافة التنبيهات (أعد ذلك كل شهر)');
+}

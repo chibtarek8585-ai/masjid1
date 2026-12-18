@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مسجد</title>
+<meta name="theme-color" content="#0b3d2e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  /* شريط سفلي للهاتف */
+  #tabbar { display: none; }
+  @media (max-width: 860px) {
+    body { padding-bottom: 70px; }
+    #tabbar { display: flex; position: fixed; bottom: 0; left: 0; right: 0; z-index: 40; background: #fff; border-top: 1px solid var(--line);
+      box-shadow: 0 -2px 12px #0001; padding-bottom: env(safe-area-inset-bottom); }
+    #tabbar a { flex: 1; text-align: center; padding: 7px 0 6px; font-size: .74rem; color: var(--muted); font-weight: 600; }
+    #tabbar a span { display: block; font-size: 1.35rem; line-height: 1.2; }
+    #tabbar a.on { color: var(--green); }
+    #miniPlayer { bottom: 80px; }
+    #tabbar a { position: relative; }
+    #tabbar .badge { position: absolute; top: 3px; left: calc(50% - 26px); padding: 0 6px; font-size: .68rem; line-height: 1.5; }
+    #toasts { bottom: 84px; }
+    #tabbar a { font-size: .68rem; }
+  }
+  .cta { display: flex; align-items: center; gap: 14px; background: linear-gradient(135deg, var(--gold), #b8901e); color: #fff; border-radius: 16px;
+    padding: 16px 18px; margin-bottom: 18px; box-shadow: var(--shadow); }
+  .cta > span { font-size: 2.2rem; } .cta b { display: block; font-size: 1.2rem; } .cta small { opacity: .92; } .cta em { margin-inline-start: auto; font-style: normal; font-size: 1.5rem; }
+  .install-card { display: flex; align-items: center; gap: 12px; border: 2px dashed var(--green3); background: var(--mint); }
+  .install-card > span { font-size: 2rem; } .install-card div { flex: 1; } .install-card b { display: block; } .install-card small { color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="topbar"><div class="in">
+  <button class="btn sm menu-btn" onclick="document.querySelector('.side').classList.toggle('open')">☰</button>
+  <a class="brand" href="#/"><img id="brandLogo" src="icons/icon-192.png" alt=""><span><span id="brandName">مسجد</span><small id="brandAssoc"></small></span></a>
+  <span class="sp"></span>
+  <button class="btn sm" id="installBtn" hidden>⬇ تثبيت التطبيق</button>
+</div></header>
+<div class="layout">
+  <aside class="side"><nav id="nav"></nav></aside>
+  <main class="main" id="view"><div class="empty">جارٍ التحميل…</div></main>
+</div>
+<nav id="tabbar"></nav>
+<script>window.ASSET_BASE = './'; window.SW_PATH = 'sw.js';</script>
+<script src="config.js" onerror="void 0"></script>
+<script src="js/common.js"></script>
+<script src="js/public.js"></script>
+<script src="js/account.js"></script>
+<script src="js/deen.js"></script>
+<script src="js/contests.js"></script>
+</body>
+</html>

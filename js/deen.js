@@ -1,0 +1,327 @@
+/* صفحات عامة لكل الناس: مواقيت الصلاة والتنبيهات، المصحف، الأذكار، الأذان */
+'use strict';
+const ASSET_BASE = window.ASSET_BASE || '/static/';
+const API_BASE = window.API_BASE ?? '';
+
+/* ═════════════ الأذكار (نصوص من الكتاب والسنة) ═════════════ */
+// q: [سورة، من آية، إلى آية] → يُعرض من المصحف ويُتلى بصوت القارئ
+const ADHKAR = {
+  morning: { t: 'أذكار الصباح', icon: '🌅', hint: 'من بعد صلاة الفجر إلى طلوع الشمس' },
+  evening: { t: 'أذكار المساء', icon: '🌇', hint: 'من بعد صلاة العصر إلى غروب الشمس' },
+  sleep: { t: 'أذكار النوم', icon: '🌙', hint: 'عند الأوي إلى الفراش' },
+  prayer: { t: 'أذكار بعد الصلاة', icon: '🕌', hint: 'بعد السلام من الصلاة المفروضة' },
+  wake: { t: 'أذكار الاستيقاظ', icon: '☀️', hint: 'عند الاستيقاظ من النوم' },
+};
+function adhkarList(cat) {
+  const M = cat === 'morning', E = cat === 'evening';
+  const sb = M ? 'أصبحنا' : 'أمسينا';
+  if (M || E) return [
+    { q: [2, 255, 255], n: 1, s: 'آية الكرسي — من قالها حين يصبح أُجير من الجن حتى يمسي (رواه الحاكم)' },
+    { q: [112, 1, 4], n: 3, s: 'سورة الإخلاص — ثلاث مرات تكفيك من كل شيء (رواه أبو داود والترمذي)' },
+    { q: [113, 1, 5], n: 3, s: 'سورة الفلق' },
+    { q: [114, 1, 6], n: 3, s: 'سورة الناس' },
+    { d: `${sb} وأَ${M ? 'صبح' : 'مسى'} المُلكُ لله، والحمدُ لله، لا إله إلا الله وحده لا شريك له، له المُلكُ وله الحمدُ وهو على كل شيء قدير، ربِّ أسألك خيرَ ما في ${M ? 'هذا اليوم وخيرَ ما بعده' : 'هذه الليلة وخيرَ ما بعدها'}، وأعوذ بك من شرِّ ما في ${M ? 'هذا اليوم وشرِّ ما بعده' : 'هذه الليلة وشرِّ ما بعدها'}، ربِّ أعوذ بك من الكسل وسوء الكِبَر، ربِّ أعوذ بك من عذابٍ في النار وعذابٍ في القبر`, n: 1, s: 'رواه مسلم' },
+    { d: M ? 'اللهمَّ بك أصبحنا، وبك أمسينا، وبك نحيا، وبك نموت، وإليك النُّشور' : 'اللهمَّ بك أمسينا، وبك أصبحنا، وبك نحيا، وبك نموت، وإليك المصير', n: 1, s: 'رواه الترمذي' },
+    { d: 'اللهمَّ أنت ربي لا إله إلا أنت، خلقتني وأنا عبدُك، وأنا على عهدِك ووعدِك ما استطعت، أعوذ بك من شرِّ ما صنعت، أبوءُ لك بنعمتك عليَّ، وأبوءُ بذنبي فاغفر لي، فإنه لا يغفر الذنوب إلا أنت', n: 1, s: 'سيّد الاستغفار — من قالها موقناً بها فمات من يومه أو ليلته دخل الجنة (رواه البخاري)' },
+    { d: 'اللهمَّ عافني في بدني، اللهمَّ عافني في سمعي، اللهمَّ عافني في بصري، لا إله إلا أنت. اللهمَّ إني أعوذ بك من الكفر والفقر، وأعوذ بك من عذاب القبر، لا إله إلا أنت', n: 3, s: 'رواه أبو داود' },
+    { d: 'حسبيَ الله لا إله إلا هو، عليه توكلت، وهو ربُّ العرش العظيم', n: 7, s: 'رواه أبو داود' },
+    { d: 'اللهمَّ إني أسألك العفوَ والعافيةَ في الدنيا والآخرة، اللهمَّ إني أسألك العفوَ والعافيةَ في ديني ودنياي وأهلي ومالي، اللهمَّ استر عوراتي، وآمِن روعاتي، اللهمَّ احفظني من بين يديَّ ومن خلفي، وعن يميني وعن شمالي، ومن فوقي، وأعوذ بعظمتك أن أُغتال من تحتي', n: 1, s: 'رواه أبو داود وابن ماجه' },
+    { d: 'اللهمَّ عالمَ الغيب والشهادة، فاطرَ السماوات والأرض، ربَّ كلِّ شيء ومليكَه، أشهد أن لا إله إلا أنت، أعوذ بك من شرِّ نفسي، ومن شرِّ الشيطان وشِرْكه، وأن أقترف على نفسي سوءاً أو أجرَّه إلى مسلم', n: 1, s: 'رواه الترمذي وأبو داود' },
+    { d: 'بسم الله الذي لا يضرُّ مع اسمه شيءٌ في الأرض ولا في السماء، وهو السميع العليم', n: 3, s: 'لم يضرَّه شيء (رواه أبو داود والترمذي)' },
+    { d: 'رضيتُ بالله ربّاً، وبالإسلام ديناً، وبمحمدٍ ﷺ نبيّاً', n: 3, s: 'رواه أبو داود والترمذي' },
+    { d: 'يا حيُّ يا قيّوم، برحمتك أستغيث، أصلح لي شأني كلَّه، ولا تكلني إلى نفسي طرفةَ عين', n: 1, s: 'رواه النسائي والحاكم' },
+    { d: `${sb} على فطرة الإسلام، وعلى كلمة الإخلاص، وعلى دين نبينا محمد ﷺ، وعلى ملّة أبينا إبراهيم حنيفاً مسلماً وما كان من المشركين`, n: 1, s: 'رواه أحمد' },
+    ...(E ? [{ d: 'أعوذ بكلمات الله التامّات من شرِّ ما خلق', n: 3, s: 'رواه مسلم' }] : []),
+    ...(M ? [{ d: 'سبحان الله وبحمده، عددَ خلقه، ورضا نفسه، وزِنةَ عرشه، ومِدادَ كلماته', n: 3, s: 'رواه مسلم' },
+             { d: 'اللهمَّ إني أسألك علماً نافعاً، ورزقاً طيّباً، وعملاً متقبَّلاً', n: 1, s: 'رواه ابن ماجه' }] : []),
+    { d: 'لا إله إلا الله وحده لا شريك له، له المُلكُ وله الحمدُ، وهو على كل شيء قدير', n: 10, s: 'رواه النسائي — ومن قالها مائة مرة كانت له عِدل عشر رقاب (متفق عليه)' },
+    { d: 'سبحان الله وبحمده', n: 100, s: 'حُطّت خطاياه وإن كانت مثل زَبَد البحر (رواه مسلم)' },
+    { d: 'أستغفر الله وأتوب إليه', n: 100, s: 'رواه البخاري ومسلم' },
+    { d: 'اللهمَّ صلِّ وسلِّم على نبينا محمد', n: 10, s: 'من صلّى عليّ صلاة صلّى الله عليه بها عشراً (رواه مسلم)' },
+  ];
+  if (cat === 'sleep') return [
+    { d: 'يجمع كفّيه ثم ينفث فيهما فيقرأ: الإخلاص والفلق والناس، ثم يمسح بهما ما استطاع من جسده، يبدأ بهما على رأسه ووجهه وما أقبل من جسده — يفعل ذلك ثلاث مرات', n: 1, s: 'رواه البخاري', title: true },
+    { q: [112, 1, 4], n: 3, s: 'سورة الإخلاص' }, { q: [113, 1, 5], n: 3, s: 'سورة الفلق' }, { q: [114, 1, 6], n: 3, s: 'سورة الناس' },
+    { q: [2, 255, 255], n: 1, s: 'آية الكرسي — لم يزل عليه من الله حافظ ولا يقربه شيطان حتى يصبح (رواه البخاري)' },
+    { q: [2, 285, 286], n: 1, s: 'آخر آيتين من سورة البقرة — من قرأهما في ليلة كفتاه (متفق عليه)' },
+    { d: 'باسمك ربي وضعتُ جنبي، وبك أرفعه، فإن أمسكتَ نفسي فارحمها، وإن أرسلتها فاحفظها بما تحفظ به عبادك الصالحين', n: 1, s: 'متفق عليه' },
+    { d: 'اللهمَّ قِني عذابك يوم تبعث عبادك', n: 3, s: 'رواه أبو داود' },
+    { d: 'باسمك اللهمَّ أموت وأحيا', n: 1, s: 'رواه البخاري' },
+    { d: 'سبحان الله (33) — الحمد لله (33) — الله أكبر (34)', n: 1, s: 'خيرٌ لكما من خادم (متفق عليه)' },
+    { d: 'اللهمَّ أسلمتُ نفسي إليك، وفوّضتُ أمري إليك، ووجّهتُ وجهي إليك، وألجأتُ ظهري إليك، رغبةً ورهبةً إليك، لا ملجأ ولا منجا منك إلا إليك، آمنتُ بكتابك الذي أنزلت، وبنبيّك الذي أرسلت', n: 1, s: 'متفق عليه — يجعلهنّ آخر ما يقول' },
+    { d: 'الحمد لله الذي أطعمنا وسقانا، وكفانا وآوانا، فكم ممّن لا كافيَ له ولا مُؤوي', n: 1, s: 'رواه مسلم' },
+    { d: 'ويُستحبّ قراءة سورة الملك قبل النوم', n: 1, s: 'رواه الترمذي', link: '#/quran?s=67' },
+  ];
+  if (cat === 'prayer') return [
+    { d: 'أستغفر الله، أستغفر الله، أستغفر الله', n: 1, s: 'رواه مسلم' },
+    { d: 'اللهمَّ أنت السلام ومنك السلام، تباركتَ يا ذا الجلال والإكرام', n: 1, s: 'رواه مسلم' },
+    { d: 'لا إله إلا الله وحده لا شريك له، له المُلك وله الحمد وهو على كل شيء قدير، اللهمَّ لا مانع لما أعطيت، ولا معطيَ لما منعت، ولا ينفع ذا الجَدِّ منك الجَدّ', n: 1, s: 'متفق عليه' },
+    { d: 'سبحان الله', n: 33, s: 'رواه مسلم' }, { d: 'الحمد لله', n: 33, s: '' }, { d: 'الله أكبر', n: 33, s: '' },
+    { d: 'لا إله إلا الله وحده لا شريك له، له المُلك وله الحمد وهو على كل شيء قدير', n: 1, s: 'تمام المائة — غُفرت خطاياه وإن كانت مثل زبد البحر (رواه مسلم)' },
+    { q: [2, 255, 255], n: 1, s: 'آية الكرسي — لم يمنعه من دخول الجنة إلا أن يموت (رواه النسائي)' },
+    { q: [112, 1, 4], n: 1, s: 'الإخلاص' }, { q: [113, 1, 5], n: 1, s: 'الفلق' }, { q: [114, 1, 6], n: 1, s: 'الناس — وتُقرأ المعوذات ثلاثاً بعد الفجر والمغرب' },
+    { d: 'اللهمَّ أعنّي على ذكرك وشكرك وحسن عبادتك', n: 1, s: 'رواه أبو داود' },
+  ];
+  if (cat === 'wake') return [
+    { d: 'الحمد لله الذي أحيانا بعد ما أماتنا وإليه النُّشور', n: 1, s: 'رواه البخاري' },
+    { d: 'الحمد لله الذي عافاني في جسدي، وردَّ عليَّ روحي، وأذِن لي بذكره', n: 1, s: 'رواه الترمذي' },
+  ];
+  return [];
+}
+
+/* ═════════════ المصحف ═════════════ */
+let QURAN = null, AYAH_OFFSET = [];
+async function loadQuran() {
+  if (QURAN) return QURAN;
+  try { QURAN = await (await fetch(ASSET_BASE + 'quran/quran.json')).json(); }
+  catch (e) {  // عند فتح التطبيق من الملفات مباشرة: نحمّل نسخة quran.js
+    if (!window.QURAN_DATA) await new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = ASSET_BASE + 'quran/quran.js'; sc.onload = ok; sc.onerror = () => ko(new Error('تعذّر تحميل المصحف')); document.head.appendChild(sc); });
+    QURAN = window.QURAN_DATA;
+  }
+  let n = 0; AYAH_OFFSET = QURAN.map(s => { const o = n; n += s[2].length; return o; });
+  return QURAN;
+}
+const RECITERS = {
+  'ar.alafasy': ['مشاري العفاسي', 128], 'ar.husary': ['محمود خليل الحصري', 128], 'ar.minshawi': ['محمد صديق المنشاوي', 128],
+  'ar.abdulbasit': ['عبد الباسط عبد الصمد', 192], 'ar.sudais': ['عبد الرحمن السديس', 192], 'ar.shuraim': ['سعود الشريم', 128],
+};
+const reciter = () => { const r = localStorage.getItem('reciter'); return RECITERS[r] ? r : 'ar.alafasy'; };
+const ayahUrl = (s, a) => `https://cdn.islamic.network/quran/audio/${RECITERS[reciter()][1]}/${reciter()}/${AYAH_OFFSET[s - 1] + a}.mp3`;
+const arNum = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+// مطابقة الرسم العثماني مع الكتابة العادية: نحذف الحركات والألفات والهمزات ونوحّد الحروف
+const stripTashkeel = t => t.replace(/و\u0670/g, '').replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u08D3-\u08FF\u0640]/g, '')
+  .replace(/[ٱأإآاءٔ]/g, '').replace(/ؤ/g, 'و').replace(/[ئىی]/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ');
+
+/* مشغّل تلاوة: يقرأ قائمة آيات متتالية ويبرز الآية الجارية */
+const Player = {
+  audio: new Audio(), queue: [], i: 0, onAyah: null, playing: false,
+  play(list, onAyah) {
+    this.stop(); this.queue = list; this.i = 0; this.onAyah = onAyah; this.playing = true; this._next();
+  },
+  _next() {
+    if (!this.playing || this.i >= this.queue.length) { this.stop(); return; }
+    const [s, a] = this.queue[this.i];
+    this.audio.src = ayahUrl(s, a); this.audio.play().catch(() => { toast('تعذّر تشغيل التلاوة، تحقّق من الإنترنت', 'err'); this.stop(); });
+    this.onAyah && this.onAyah(s, a);
+  },
+  stop() { this.playing = false; this.audio.pause(); this.onAyah && this.onAyah(null, null); this.onAyah = null; updateMiniPlayer(); },
+};
+Player.audio.addEventListener('ended', () => { Player.i++; Player._next(); });
+Player.audio.addEventListener('play', updateMiniPlayer);
+function updateMiniPlayer() {
+  let mp = document.getElementById('miniPlayer');
+  if (!Player.playing) { if (mp) mp.remove(); return; }
+  if (!mp) { mp = document.createElement('div'); mp.id = 'miniPlayer'; document.body.appendChild(mp); }
+  mp.innerHTML = `🔊 ${RECITERS[reciter()][0]} <button class="btn sm" onclick="Player.stop()">■ إيقاف</button>`;
+}
+
+routes['/quran'] = async () => {
+  view().innerHTML = '<div class="card empty">جارٍ تحميل المصحف…</div>';
+  const Q = await loadQuran();
+  const qs = new URLSearchParams(location.hash.split('?')[1] || '');
+  const sn = +qs.get('s');
+  if (!sn) {
+    const last = JSON.parse(localStorage.getItem('lastRead') || 'null');
+    view().innerHTML = `<div class="card"><div class="card-h"><h2>📖 المصحف الشريف</h2></div>
+      ${last ? `<a class="btn gold block" href="#/quran?s=${last.s}&a=${last.a}" style="margin-bottom:12px">↩ متابعة القراءة: سورة ${Q[last.s - 1][0]} — الآية ${arNum(last.a)}</a>` : ''}
+      <input id="qsearch" placeholder="🔍 ابحث عن سورة أو كلمة في القرآن…" style="margin-bottom:12px">
+      <div id="qres"></div>
+      <div class="surahs" id="surahs">${Q.map((s, i) => `<a href="#/quran?s=${i + 1}"><span class="sn">${arNum(i + 1)}</span><b>${s[0]}</b><small>${s[1]} — ${arNum(s[2].length)} آية</small></a>`).join('')}</div></div>`;
+    const inp = $('#qsearch');
+    inp.oninput = () => {
+      const v = inp.value.trim();
+      $('#surahs').style.display = v.length > 2 ? 'none' : '';
+      if (v.length < 3) { $('#qres').innerHTML = ''; [...$('#surahs').children].forEach((a, i) => a.style.display = !v || Q[i][0].includes(v) ? '' : 'none'); $('#surahs').style.display = ''; return; }
+      const needle = stripTashkeel(v), res = [];
+      Q.forEach((s, si) => { if (stripTashkeel(s[0]).includes(needle)) res.push(`<a class="qhit" href="#/quran?s=${si + 1}"><b>سورة ${s[0]}</b></a>`); });
+      Q.forEach((s, si) => s[2].forEach((t, ai) => { if (res.length < 60 && stripTashkeel(t).includes(needle)) res.push(`<a class="qhit" href="#/quran?s=${si + 1}&a=${ai + 1}"><span class="qtext">${t}</span><small>${s[0]} ${arNum(ai + 1)}</small></a>`); }));
+      $('#qres').innerHTML = res.length ? res.join('') : '<div class="empty">لا نتائج</div>';
+    };
+    return;
+  }
+  const s = Q[sn - 1], target = +qs.get('a') || 0;
+  const basmala = sn !== 1 && sn !== 9;
+  view().innerHTML = `<div class="card mushaf">
+    <div class="mushaf-bar">
+      <a class="btn sm" href="#/quran">☰ الفهرس</a>
+      ${sn > 1 ? `<a class="btn sm" href="#/quran?s=${sn - 1}">→ ${Q[sn - 2][0]}</a>` : ''}
+      ${sn < 114 ? `<a class="btn sm" href="#/quran?s=${sn + 1}">${Q[sn][0]} ←</a>` : ''}
+      <span class="sp"></span>
+      <select id="rec" style="width:auto">${Object.entries(RECITERS).map(([k, v]) => `<option value="${k}" ${k === reciter() ? 'selected' : ''}>${v[0]}</option>`).join('')}</select>
+      <button class="btn sm primary" id="playAll">▶ تلاوة السورة</button>
+      <button class="btn sm" id="fsz">أ±</button>
+    </div>
+    <div class="surah-head"><b>سورة ${s[0]}</b><small>${s[1]} — ${arNum(s[2].length)} آية</small></div>
+    ${basmala ? '<div class="basmala">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div>' : ''}
+    <div class="qtext-block" id="qblock" style="font-size:${localStorage.getItem('qsize') || 28}px">${s[2].map((t, i) => `<span class="ayah" data-a="${i + 1}">${t}<span class="anum">${arNum(i + 1)}</span></span> `).join('')}</div>
+    <p class="hint" style="text-align:center">اضغط على أي آية لسماع تلاوتها، أو «تلاوة السورة» للاستماع متواصلاً. التلاوة تحتاج إنترنت.</p>
+  </div>`;
+  const hl = (ss, a) => {
+    view().querySelectorAll('.ayah.on').forEach(x => x.classList.remove('on'));
+    if (ss === sn && a) { const el = view().querySelector(`.ayah[data-a="${a}"]`); if (el) { el.classList.add('on'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
+    $('#playAll') && ($('#playAll').textContent = Player.playing ? '■ إيقاف' : '▶ تلاوة السورة');
+  };
+  const from = a => { localStorage.setItem('lastRead', JSON.stringify({ s: sn, a })); Player.play(s[2].slice(a - 1).map((_, i) => [sn, a + i]), hl); };
+  $('#playAll').onclick = () => Player.playing ? Player.stop() : from(1);
+  $('#rec').onchange = e => { localStorage.setItem('reciter', e.target.value); toast('القارئ: ' + RECITERS[e.target.value][0]); };
+  $('#fsz').onclick = () => { let z = +(localStorage.getItem('qsize') || 28); z = z >= 40 ? 22 : z + 4; localStorage.setItem('qsize', z); $('#qblock').style.fontSize = z + 'px'; };
+  view().querySelectorAll('.ayah').forEach(el => el.onclick = () => from(+el.dataset.a));
+  if (target) setTimeout(() => { const el = view().querySelector(`.ayah[data-a="${target}"]`); if (el) { el.classList.add('mark'); el.scrollIntoView({ block: 'center' }); } }, 100);
+  localStorage.setItem('lastRead', JSON.stringify({ s: sn, a: target || 1 }));
+};
+
+/* ═════════════ صفحة الأذكار ═════════════ */
+function speakArabic(text, onend) {
+  if (!('speechSynthesis' in window)) { toast('القراءة الصوتية غير مدعومة في هذا المتصفح', 'err'); return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text.replace(/[()0-9]/g, ''));
+  u.lang = 'ar-SA'; u.rate = 0.85;
+  const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith('ar'));
+  if (v) u.voice = v; else toast('لا يوجد صوت عربي مثبّت في جهازك؛ ثبّت «اللغة العربية» من إعدادات تحويل النص إلى كلام', 'err');
+  u.onend = onend; speechSynthesis.speak(u);
+}
+
+routes['/adhkar'] = async () => {
+  const cat = new URLSearchParams(location.hash.split('?')[1] || '').get('c');
+  if (!cat || !ADHKAR[cat]) {
+    const now = mosqueNow(S.settings).mins, sch = todaySchedule(S.settings);
+    const sug = now >= sch[0].adhan && now < sch[2].adhan ? 'morning' : now >= sch[3].adhan && now < sch[5].adhan + 60 ? 'evening' : now >= sch[5].adhan + 60 || now < sch[0].adhan ? 'sleep' : '';
+    view().innerHTML = `<div class="card"><h2>📿 الأذكار</h2><p class="hint">من الكتاب والسنة الصحيحة — مع عدّاد للتكرار، وتلاوة للآيات بصوت القارئ</p>
+      <div class="grid g2">${Object.entries(ADHKAR).map(([k, v]) => `<a class="dhikr-cat ${k === sug ? 'sug' : ''}" href="#/adhkar?c=${k}"><span>${v.icon}</span><div><b>${v.t}</b><small>${v.hint}</small>${k === sug ? '<em>مناسبة الآن</em>' : ''}</div></a>`).join('')}</div></div>`;
+    return;
+  }
+  const Q = await loadQuran();
+  const list = adhkarList(cat), key = 'dk_' + cat + '_' + mosqueNow(S.settings).date.toISOString().slice(0, 10);
+  const done = JSON.parse(localStorage.getItem(key) || '{}');
+  view().innerHTML = `<div class="card"><div class="card-h"><h2>${ADHKAR[cat].icon} ${ADHKAR[cat].t}</h2><a class="btn sm" href="#/adhkar">→ الأذكار</a></div>
+    <p class="hint">${ADHKAR[cat].hint}. اضغط على الذكر لعدّ التكرار.</p>
+    <div class="progress"><i id="prog"></i></div>
+    ${list.map((d, i) => {
+      const text = d.q ? Q[d.q[0] - 1][2].slice(d.q[1] - 1, d.q[2]).map((t, j) => `${t} <span class="anum">${arNum(d.q[1] + j)}</span>`).join(' ') : esc(d.d);
+      const c = done[i] || 0;
+      return `<div class="dhikr ${c >= d.n ? 'done' : ''}" data-i="${i}">
+        ${d.q ? `<div class="hint">${d.q[0] !== 2 ? '﴿ ' + Q[d.q[0] - 1][0] + ' ﴾' : ''}</div>` : ''}
+        <div class="dtext ${d.q ? 'quranic' : ''}">${d.q && ![2].includes(d.q[0]) ? '<div class="basmala sm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div>' : ''}${text}</div>
+        <div class="dfoot"><span class="hint">${esc(d.s || '')}</span>
+          ${d.link ? `<a class="btn sm" href="${d.link}">فتح</a>` : ''}
+          <button class="btn sm" data-listen="${i}">🔊 استماع</button>
+          <span class="count">${d.n > 1 ? `<b>${Math.min(c, d.n)}</b> / ${d.n}` : (c ? '✔' : 'مرة')}</span></div>
+      </div>`;
+    }).join('')}
+    <button class="btn block" id="resetDk" style="margin-top:10px">↺ إعادة العدّ</button></div>`;
+  const prog = () => { const t = list.length, f = list.filter((d, i) => (done[i] || 0) >= d.n).length; $('#prog').style.width = (100 * f / t) + '%'; };
+  prog();
+  view().querySelectorAll('.dhikr').forEach(el => el.addEventListener('click', e => {
+    if (e.target.closest('button,a')) return;
+    const i = +el.dataset.i, d = list[i];
+    done[i] = Math.min((done[i] || 0) + 1, d.n);
+    localStorage.setItem(key, JSON.stringify(done));
+    el.querySelector('.count').innerHTML = d.n > 1 ? `<b>${done[i]}</b> / ${d.n}` : '✔';
+    if (done[i] >= d.n) { el.classList.add('done'); navigator.vibrate && navigator.vibrate(60); const nx = el.nextElementSibling; if (nx && nx.classList.contains('dhikr')) nx.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    else navigator.vibrate && navigator.vibrate(15);
+    prog();
+  }));
+  view().querySelectorAll('[data-listen]').forEach(b => b.onclick = () => {
+    const d = list[+b.dataset.listen];
+    if (d.q) { const arr = []; for (let a = d.q[1]; a <= d.q[2]; a++) arr.push([d.q[0], a]); Player.play(arr, null); }
+    else { Player.stop(); speakArabic(d.d); }
+  });
+  $('#resetDk').onclick = () => { localStorage.removeItem(key); router(); };
+};
+
+/* ═════════════ مواقيت الصلاة والتنبيهات والأذان ═════════════ */
+const PRAYER5 = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+const pushPrefs = () => JSON.parse(localStorage.getItem('pushPrefs') || 'null') || { prayers: PRAYER5, before: 0, at_adhan: true, news: true };
+
+async function pushSubscribe(prefs) {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error('هاتفك أو متصفحك لا يدعم التنبيهات. على آيفون: ثبّت التطبيق على الشاشة الرئيسية أولاً (iOS 16.4 أو أحدث)');
+  if (!window.isSecureContext) throw new Error('التنبيهات تعمل فقط عبر رابط https (نطاق المسجد)');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('لم يُسمح بالإشعارات. فعّلها من إعدادات المتصفح لهذا الموقع');
+  const { key, available } = await api(API_BASE + '/api/push/key');
+  if (!available) throw new Error('خدمة التنبيهات غير مفعّلة على الخادم');
+  const reg = await navigator.serviceWorker.ready;
+  const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - key.length % 4) % 4)), c => c.charCodeAt(0));
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+  await api(API_BASE + '/api/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), prefs } });
+  localStorage.setItem('pushPrefs', JSON.stringify(prefs)); localStorage.setItem('pushOn', '1');
+}
+async function pushUnsubscribe() {
+  const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+  if (sub) { await api(API_BASE + '/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }); await sub.unsubscribe(); }
+  localStorage.removeItem('pushOn');
+}
+
+const adhanAudio = new Audio();
+function playAdhan(k) {
+  const s = S.settings, src = (k === 'fajr' && s.adhan_fajr_audio) || s.adhan_audio;
+  if (!src) { toast('لم يرفع المسجد تسجيل الأذان بعد', 'err'); return false; }
+  adhanAudio.src = src; adhanAudio.play().catch(() => {}); return true;
+}
+
+routes['/prayer'] = async () => {
+  const s = S.settings, n = mosqueNow(s), sch = todaySchedule(s);
+  const prefs = pushPrefs(), on = localStorage.getItem('pushOn') === '1';
+  const nextP = sch.find(p => p.k !== 'sunrise' && p.adhan > n.mins);
+  const week = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(Date.UTC(n.y, n.m - 1, n.d + i));
+    week.push([`${AR_DAYS[d.getUTCDay()]} ${d.getUTCDate()}/${d.getUTCMonth() + 1}`, todaySchedule(s, i)]);
+  }
+  view().innerHTML = `
+  <div class="card"><div class="card-h"><h2>🕰 مواقيت الصلاة — ${esc(s.city || '')}</h2></div>
+    <p class="hint">${gregText(s)} — ${hijri(s).text}</p>
+    <div class="ptimes light">${sch.map(p => `<div class="${nextP && p.k === nextP.k ? 'next' : ''}"><span>${p.name}</span><b>${fmtMin(p.adhan)}</b>
+      ${p.iqama ? `<span>الإقامة ${fmtMin(p.iqama)}</span>` : '<span>&nbsp;</span>'}</div>`).join('')}</div>
+    <div id="cd" class="countdown"></div>
+    ${isRamadan(s) ? `<div class="reply" style="margin-top:12px">🌙 الإمساك ${fmtMin(sch[0].adhan - (+s.imsak_minutes || 10))} — الإفطار ${fmtMin(sch[4].adhan)} — التراويح ${fmtMin(sch[5].iqama + (+s.tarawih_after_isha || 15))}</div>` : ''}
+  </div>
+  ${window.NO_PUSH ? `<div class="card"><h2>📢 الأذان</h2>
+    <label class="check"><input type="checkbox" id="adhanIn" ${localStorage.getItem('adhanInApp') === '1' ? 'checked' : ''}> رفع الأذان بالصوت عند دخول الوقت (والتطبيق مفتوح)</label>
+    <div class="row" style="margin-top:8px"><button class="btn" id="testAdhan">▶ استمع للأذان</button><button class="btn ghost" id="stopAdhan">■ إيقاف</button></div></div>` : `
+  <div class="card"><h2>🔔 تنبيهات الصلاة على هاتفي</h2>
+    <p class="hint">يصلك إشعار عند كل أذان (وقبله إن أردت) حتى والتطبيق مغلق، وكذلك أخبار المسجد المهمة. لا يحتاج حساباً.</p>
+    <div class="row">${PRAYER5.map(k => `<label class="check"><input type="checkbox" data-pr="${k}" ${prefs.prayers.includes(k) ? 'checked' : ''}> ${PRAYERS.find(p => p.k === k).ar}</label>`).join('')}</div>
+    <div class="row" style="margin-top:8px">
+      <label class="check"><input type="checkbox" id="atAdhan" ${prefs.at_adhan ? 'checked' : ''}> عند الأذان</label>
+      <div class="field" style="margin:0;max-width:220px">${FS('before', '', { 0: 'بدون تذكير مسبق', 5: 'تذكير قبل 5 دقائق', 10: 'تذكير قبل 10 دقائق', 15: 'تذكير قبل 15 دقيقة', 30: 'تذكير قبل 30 دقيقة' }, prefs.before).replace('<label></label>', '')}</div>
+      <label class="check"><input type="checkbox" id="newsN" ${prefs.news ? 'checked' : ''}> أخبار المسجد</label>
+    </div>
+    <div class="row" style="margin-top:12px"><button class="btn primary" id="pushOn">${on ? '💾 حفظ التفضيلات' : '🔔 تفعيل التنبيهات'}</button>
+      ${on ? '<button class="btn ghost" id="pushOff">إيقاف التنبيهات</button>' : ''}</div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+    <h3>📢 الأذان داخل التطبيق</h3>
+    <label class="check"><input type="checkbox" id="adhanIn" ${localStorage.getItem('adhanInApp') === '1' ? 'checked' : ''}> رفع الأذان بالصوت عند دخول الوقت (والتطبيق مفتوح)</label>
+    <div class="row" style="margin-top:8px"><button class="btn" id="testAdhan">▶ استمع للأذان</button><button class="btn ghost" id="stopAdhan">■ إيقاف</button></div>
+  </div>`}
+  <div class="card"><h2>📅 مواقيت الأسبوع</h2><div class="tbl-wrap"><table><tr><th>اليوم</th>${PRAYERS.map(p => `<th>${p.ar}</th>`).join('')}</tr>
+    ${week.map(([d, w]) => `<tr><td><b>${d}</b></td>${w.map(p => `<td>${fmtMin(p.adhan)}</td>`).join('')}</tr>`).join('')}</table></div></div>`;
+  const tick = () => {
+    const el = document.getElementById('cd'); if (!el) return clearInterval(t);
+    const now = mosqueNow(s), sec = now.mins * 60 + now.secs;
+    let nx = todaySchedule(s).find(p => p.k !== 'sunrise' && p.adhan * 60 > sec), rem;
+    if (nx) rem = nx.adhan * 60 - sec; else { nx = todaySchedule(s, 1)[0]; rem = 86400 - sec + nx.adhan * 60; }
+    el.innerHTML = `أذان <b>${nx.name}</b> بعد <b dir="ltr">${pad(Math.floor(rem / 3600))}:${pad(Math.floor(rem % 3600 / 60))}:${pad(rem % 60)}</b>`;
+  };
+  const t = setInterval(tick, 1000); tick();
+  const collect = () => ({ prayers: [...view().querySelectorAll('[data-pr]:checked')].map(c => c.dataset.pr), before: +view().querySelector('select[name=before]').value,
+    at_adhan: $('#atAdhan').checked, news: $('#newsN').checked });
+  if ($('#pushOn')) $('#pushOn').onclick = async () => { try { await pushSubscribe(collect()); toast('تم تفعيل التنبيهات ✔'); router(); } catch (e) { toast(e.message, 'err'); } };
+  const off = $('#pushOff'); if (off) off.onclick = async () => { await pushUnsubscribe(); toast('أُوقفت التنبيهات'); router(); };
+  $('#adhanIn').onchange = e => { localStorage.setItem('adhanInApp', e.target.checked ? '1' : '0'); if (e.target.checked && !s.adhan_audio) toast('سيعمل عندما يرفع المسجد تسجيل الأذان', 'err'); };
+  $('#testAdhan').onclick = () => playAdhan(nextP ? nextP.k : 'dhuhr');
+  $('#stopAdhan').onclick = () => adhanAudio.pause();
+};
+
+/* الأذان التلقائي داخل التطبيق عند دخول الوقت */
+let lastAdhanKey = '';
+setInterval(() => {
+  if (localStorage.getItem('adhanInApp') !== '1' || !S.settings.latitude) return;
+  const n = mosqueNow(S.settings);
+  const p = todaySchedule(S.settings).find(x => x.k !== 'sunrise' && x.adhan === n.mins);
+  const key = `${n.y}-${n.m}-${n.d}-${p && p.k}`;
+  if (p && key !== lastAdhanKey) {
+    lastAdhanKey = key;
+    if (playAdhan(p.k)) toast(`حان الآن موعد أذان ${p.name}`);
+  }
+}, 15000);

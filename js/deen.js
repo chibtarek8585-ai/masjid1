@@ -294,21 +294,62 @@ function playAdhan(k, quiet) {
   });
   return true;
 }
-/* نغمة تنبيه قصيرة (تُولَّد داخل الهاتف، لا تحتاج ملفاً ولا إنترنت) */
+/* ── مكتبة الأذان: تسجيلات حرّة الترخيص من ويكيميديا كومنز (تُنزَّل مرة واحدة ثم تعمل دون إنترنت) ── */
+const ADHAN_LIB = [
+  { id: 'beautiful', name: 'أذان بصوت هادئ', len: '2:34', url: 'https://upload.wikimedia.org/wikipedia/commons/transcoded/b/b0/Beautiful_adhan.ogg/Beautiful_adhan.ogg.mp3',
+    credit: 'Adam-synagda — CC0', page: 'https://commons.wikimedia.org/wiki/File:Beautiful_adhan.ogg' },
+  { id: 'madinah', name: 'أذان من المدينة المنورة', len: '', url: 'https://upload.wikimedia.org/wikipedia/commons/transcoded/1/1f/Oraci%C3%B3n_Al-Azzan.ogg/Oraci%C3%B3n_Al-Azzan.ogg.mp3',
+    credit: 'B9. — ملكية عامة', page: 'https://commons.wikimedia.org/wiki/File:Oraci%C3%B3n_Al-Azzan.ogg' },
+  { id: 'fakhri', name: 'أذان بصوت صباح فخري', len: '', url: 'https://upload.wikimedia.org/wikipedia/commons/2/27/Call_to_prayer_by_Sabah_Fakhry.mp3',
+    credit: 'Sabah Fakhri — ملكية عامة', page: 'https://commons.wikimedia.org/wiki/File:Call_to_prayer_by_Sabah_Fakhry.mp3' },
+  { id: 'azeez', name: 'أذان بصوت عاقب عزيز', len: '', url: 'https://upload.wikimedia.org/wikipedia/commons/7/7d/The_Adhan_-_Muslim_Call_to_Prayer_-_Aaqib_Azeez.mp3',
+    credit: 'Atcovi — CC0', page: 'https://commons.wikimedia.org/wiki/File:The_Adhan_-_Muslim_Call_to_Prayer_-_Aaqib_Azeez.mp3' },
+  { id: 'hassan2', name: 'أذان مسجد الحسن الثاني (تسجيل من الساحة)', len: '', url: 'https://upload.wikimedia.org/wikipedia/commons/transcoded/9/9c/Llamada_a_oraci%C3%B3n_Mezquita_Hassan_II.wav/Llamada_a_oraci%C3%B3n_Mezquita_Hassan_II.wav.mp3',
+    credit: 'Fraguando — CC BY-SA 4.0', page: 'https://commons.wikimedia.org/wiki/File:Llamada_a_oraci%C3%B3n_Mezquita_Hassan_II.wav' },
+];
+/* ── نغمات التذكير: نغمات هادئة تُولَّد داخل الهاتف (دون موسيقى ولا إنترنت) + التكبير بالصوت ── */
+const TONES = [
+  { id: 'soft', name: '🔔 نغمة هادئة', notes: [[784, 0], [988, .28], [1175, .56]], dur: 1.1, gap: 1.4 },
+  { id: 'drop', name: '💧 قطرات', notes: [[1320, 0], [990, .22], [1320, .5], [990, .72]], dur: .35, gap: 1.3 },
+  { id: 'deep', name: '🌙 نغمة عميقة', notes: [[392, 0], [523, .45]], dur: 1.6, gap: 2 },
+  { id: 'pulse', name: '⏰ نبضات خفيفة', notes: [[880, 0], [880, .25], [880, .5]], dur: .16, gap: 1.2 },
+  { id: 'takbir', name: '🗣 «الله أكبر» بالصوت', url: 'https://upload.wikimedia.org/wikipedia/commons/transcoded/6/6b/Allahuakbar.opus/Allahuakbar.opus.mp3', credit: 'Bod lnga klang — CC0', page: 'https://commons.wikimedia.org/wiki/File:Allahuakbar.opus' },
+  { id: 'takbir2', name: '🗣 «الله أكبر» (صوت ثانٍ)', url: 'https://upload.wikimedia.org/wikipedia/commons/transcoded/6/69/Ar-eg-%D8%A7%D9%84%D9%84%D9%87_%D8%A3%D9%83%D8%A8%D8%B1.oga/Ar-eg-%D8%A7%D9%84%D9%84%D9%87_%D8%A3%D9%83%D8%A8%D8%B1.oga.mp3', credit: 'Assem khidhr — CC BY-SA 4.0', page: 'https://commons.wikimedia.org/wiki/File:Ar-eg-%D8%A7%D9%84%D9%84%D9%87_%D8%A3%D9%83%D8%A8%D8%B1.oga' },
+];
+// تنزيل تسجيل وحفظه في الهاتف (يعمل بعدها دون إنترنت)
+async function fetchToStore(key, url) {
+  const r = await fetch(url, { mode: 'cors' });
+  if (!r.ok) throw new Error('تعذّر التنزيل (' + r.status + ')');
+  const b = await r.blob();
+  if (!b.size) throw new Error('الملف فارغ');
+  await AdhanStore.put(key, b);
+  return b;
+}
+const toneAudio = new Audio();
 let chimeCtx = null;
-function chime(times = 2) {
+async function chime(times = 2) {
+  const t = TONES.find(x => x.id === AL.get('tone', 'soft')) || TONES[0];
+  try { navigator.vibrate && navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
+  if (t.url) {   // تكبير بالصوت: من النسخة المحفوظة في الهاتف
+    try {
+      const b = await AdhanStore.get('tone_' + t.id) || await fetchToStore('tone_' + t.id, t.url);
+      toneAudio.src = URL.createObjectURL(b); toneAudio.volume = 1;
+      let n = 0; toneAudio.onended = () => { if (++n < times) toneAudio.play().catch(() => {}); };
+      await toneAudio.play(); return;
+    } catch (e) { /* دون إنترنت ولم يُحفظ بعد: نغمة هادئة بدلها */ }
+  }
+  const tt = t.notes ? t : TONES[0];
   try {
     chimeCtx = chimeCtx || new (window.AudioContext || window.webkitAudioContext)();
     chimeCtx.resume();
     const vol = +AL.get('chimeVol', '0.8');
-    for (let r = 0; r < times; r++) [784, 988, 1175].forEach((f, i) => {
-      const t = chimeCtx.currentTime + r * 1.4 + i * 0.28, o = chimeCtx.createOscillator(), g = chimeCtx.createGain();
+    for (let r = 0; r < times; r++) tt.notes.forEach(([f, at]) => {
+      const t0 = chimeCtx.currentTime + r * tt.gap + at, o = chimeCtx.createOscillator(), g = chimeCtx.createGain();
       o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(chimeCtx.destination);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * vol, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
-      o.start(t); o.stop(t + 1.2);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.5 * vol, t0 + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t0 + tt.dur);
+      o.start(t0); o.stop(t0 + tt.dur + 0.1);
     });
   } catch (e) {}
-  try { navigator.vibrate && navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
 }
 // المتصفح يمنع الصوت قبل أول لمسة: نجهّز الصوت عند أول لمسة للشاشة
 document.addEventListener('pointerdown', () => { try { chimeCtx = chimeCtx || new (window.AudioContext || window.webkitAudioContext)(); chimeCtx.resume(); } catch (e) {} }, { once: true });
@@ -347,6 +388,7 @@ routes['/prayer'] = async () => {
     <div class="row" style="margin:6px 0 10px">
       <div class="field" style="margin:0;max-width:260px">${FS('alBefore', 'تذكير قبل الأذان', { 0: 'بدون', 5: 'قبل 5 دقائق', 10: 'قبل 10 دقائق', 15: 'قبل 15 دقيقة', 20: 'قبل 20 دقيقة', 30: 'قبل 30 دقيقة' }, AL.get('before', '10'))}</div>
       <label class="check"><input type="checkbox" id="alChime" ${AL.get('chime', '1') === '1' ? 'checked' : ''}> 🔊 نغمة واهتزاز مع التذكير</label>
+      <div class="field" style="margin:0;max-width:240px">${FS('alTone', 'نغمة التذكير', Object.fromEntries(TONES.map(t => [t.id, t.name])), AL.get('tone', 'soft'))}</div>
       <button type="button" class="btn sm" id="alTest">🔔 تجربة التنبيه الآن</button>
     </div>
     <div class="hint" style="background:#fff8e1;padding:8px 10px;border-radius:8px;margin-bottom:8px">ℹ️ داخل التطبيق: يعمل التنبيه والأذان ما دام التطبيق مفتوحاً أو في الخلفية قليلاً.
@@ -369,6 +411,11 @@ routes['/prayer'] = async () => {
       <div id="recBox" class="rec-box" hidden><span class="live-dot"></span> جارٍ التسجيل… <b id="recTime" dir="ltr">00:00</b>
         <button type="button" class="btn sm danger" id="recStop">■ إيقاف وحفظ</button></div>
       <p class="hint">الأذان يُحفظ في هاتفك فقط ويعمل دون إنترنت. يمكنك اختيار ملف MP3 لأذان مؤذّن مسجدك، أو تسجيله مباشرة من مكبّر الصوت.</p>
+      <h3 style="margin-top:14px">📚 مكتبة الأذان</h3>
+      <p class="hint">استمع ثم اضغط «اختيار»: يُنزَّل الأذان مرة واحدة (يحتاج إنترنت) ويُحفظ في هاتفك لما اخترته أعلاه (لكل الصلوات أو للفجر).</p>
+      <div class="adhan-lib">${ADHAN_LIB.map(a => `<div class="al-row"><div><b>${esc(a.name)}</b>${a.len ? ` <small>${a.len}</small>` : ''}<div class="hint"><a href="${a.page}" target="_blank" rel="noopener">${esc(a.credit)}</a></div></div>
+        <button type="button" class="btn sm" data-alplay="${a.id}">▶</button><button type="button" class="btn sm primary" data-alpick="${a.id}">اختيار</button></div>`).join('')}</div>
+      <p class="hint">التسجيلات من <a href="https://commons.wikimedia.org/wiki/Category:Adhan" target="_blank" rel="noopener">ويكيميديا كومنز</a> بتراخيص حرّة (CC0، ملكية عامة، CC BY-SA)، مع ذكر أصحابها.</p>
     </div>
     <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
     <h3>🌕 تذكير الصيام</h3>
@@ -415,6 +462,14 @@ routes['/prayer'] = async () => {
   };
   view().querySelector('select[name=alBefore]').onchange = e => AL.set('before', e.target.value);
   $('#alChime').onchange = e => AL.set('chime', e.target.checked ? '1' : '0');
+  view().querySelector('select[name=alTone]').onchange = async e => {
+    AL.set('tone', e.target.value);
+    const t = TONES.find(x => x.id === e.target.value);
+    if (t && t.url && !(await AdhanStore.get('tone_' + t.id).catch(() => null))) {
+      try { await fetchToStore('tone_' + t.id, t.url); toast('✔ حُفظت النغمة في هاتفك'); } catch (er) { toast('تحتاج إنترنت مرة واحدة لتنزيل هذه النغمة', 'err'); }
+    }
+    chime(1);
+  };
   $('#alTest').onclick = async () => {
     chime(2); toast('⏰ هكذا يكون التذكير قبل الأذان');
     if (AL.get('notify', '0') !== '1') toast('فعّل «🔔 إشعار على الهاتف» ليظهر الإشعار أيضاً', 'err');
@@ -431,23 +486,42 @@ routes['/prayer'] = async () => {
     const el = document.getElementById('adhanStatus'); if (!el) return;
     const m = await AdhanStore.get('main').catch(() => null), f = await AdhanStore.get('fajr').catch(() => null);
     const mosque = s.adhan_audio ? 'أذان المسجد' : '';
-    el.innerHTML = `الأذان العام: <b>${m ? '✔ أذانك الخاص' : (mosque || '<span style="color:var(--red)">لا يوجد — أضف أذاناً</span>')}</b>
-      — أذان الفجر: <b>${f ? '✔ أذانك الخاص' : (s.adhan_fajr_audio ? 'أذان المسجد' : 'نفس الأذان العام')}</b>`;
+    const libName = k => { const a = ADHAN_LIB.find(x => x.id === AL.get('lib_' + k, '')); return a ? '✔ ' + a.name : '✔ أذانك الخاص'; };
+    el.innerHTML = `الأذان العام: <b>${m ? libName('main') : (mosque || '<span style="color:var(--red)">لا يوجد — اختر من المكتبة أسفله أو أضف أذاناً</span>')}</b>
+      — أذان الفجر: <b>${f ? libName('fajr') : (s.adhan_fajr_audio ? 'أذان المسجد' : 'نفس الأذان العام')}</b>`;
   };
   status();
   const save = async (blob, how) => {
     if (!blob || !blob.size) return toast('الملف فارغ', 'err');
     if (blob.size > 15 * 1024 * 1024) return toast('الملف كبير جداً (أكثر من 15 ميغا)', 'err');
     const k = which();
-    await AdhanStore.put(k, blob); await loadUserAdhan(); await status();
+    await AdhanStore.put(k, blob); AL.set('lib_' + k, ''); await loadUserAdhan(); await status();
     toast(`✔ تم حفظ ${how} ${k === 'fajr' ? 'لأذان الفجر' : 'لكل الصلوات'}`);
     adhanAudio.src = window.USER_ADHAN[k]; adhanAudio.play().catch(() => {});
   };
+  // مكتبة الأذان: استماع واختيار
+  view().querySelectorAll('[data-alplay]').forEach(b => b.onclick = () => {
+    const a = ADHAN_LIB.find(x => x.id === b.dataset.alplay);
+    if (adhanAudio.dataset.lib === a.id && !adhanAudio.paused) { adhanAudio.pause(); b.textContent = '▶'; return; }
+    view().querySelectorAll('[data-alplay]').forEach(x => x.textContent = '▶');
+    adhanAudio.src = a.url; adhanAudio.dataset.lib = a.id; b.textContent = '⏸';
+    adhanAudio.play().catch(() => { b.textContent = '▶'; toast('تعذّر التشغيل: تحقّق من الإنترنت', 'err'); });
+  });
+  view().querySelectorAll('[data-alpick]').forEach(b => b.onclick = async () => {
+    const a = ADHAN_LIB.find(x => x.id === b.dataset.alpick), k = which();
+    b.disabled = true; b.textContent = '⏳';
+    try {
+      await fetchToStore(k, a.url); AL.set('lib_' + k, a.id);
+      await loadUserAdhan(); await status();
+      toast(`✔ «${a.name}» ${k === 'fajr' ? 'لأذان الفجر' : 'لكل الصلوات'} — محفوظ في هاتفك`);
+    } catch (er) { toast(er.message + ' — تحقّق من الإنترنت', 'err'); }
+    b.disabled = false; b.textContent = 'اختيار';
+  });
   $('#adhanFile').onchange = e => { const f = e.target.files[0]; if (f) save(f, 'الأذان'); e.target.value = ''; };
   $('#adhanDel').onclick = async () => {
     const k = which();
     if (!confirm(k === 'fajr' ? 'حذف أذان الفجر الخاص؟' : 'حذف الأذان الخاص؟')) return;
-    await AdhanStore.del(k); await loadUserAdhan(); await status(); toast('تم الحذف');
+    await AdhanStore.del(k); AL.set('lib_' + k, ''); await loadUserAdhan(); await status(); toast('تم الحذف');
   };
   let rec = null, recStream = null, recTimer = null;
   $('#adhanRec').onclick = async () => {

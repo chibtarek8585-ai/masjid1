@@ -270,3 +270,8 @@ footer.foot { text-align: center; color: var(--muted); font-size: .85rem; paddin
 .file-pick { border: 2px dashed var(--line); border-radius: 12px; padding: 10px; margin-bottom: 10px; }
 .file-pick h4 { margin: 0 0 6px; }
 .outbox { border: 2px solid var(--gold); background: #fff8e1; }
+
+/* مكتبة الأذان */
+.adhan-lib { display: grid; gap: 6px; margin: 8px 0; }
+.al-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.al-row > div { flex: 1; min-width: 0; } .al-row small { color: var(--muted); } .al-row .hint a { color: var(--muted); }

@@ -352,3 +352,9 @@ footer.foot { text-align: center; color: var(--muted); font-size: .85rem; paddin
 .nb-d small { color: var(--muted); font-size: 11px; }
 .nb-n { flex: 1; }
 .nb-a { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.zk-tbl { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+.zk-tbl th, .zk-tbl td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: start; }
+.zk-tbl th { background: #f3f7f5; font-weight: 600; }
+.zk-tbl tr.minus td { color: #a33; }
+.zk-tbl tr.sum td { background: var(--mint); font-weight: 700; border-top: 2px solid var(--green3); }
+.zk-tbl tr.zk-det td { background: #fafcfb; font-size: 13px; line-height: 1.9; }

@@ -104,6 +104,22 @@ routes['/qibla'] = async () => {
 const ZK = { get: k => localStorage.getItem('zk_' + k) || '', set: (k, v) => localStorage.setItem('zk_' + k, v) };
 const num = v => { const x = parseFloat(String(v || '').replace(/[\s,]/g, '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))); return isFinite(x) && x > 0 ? x : 0; };
 const DA = v => Math.round(v).toLocaleString('fr-FR') + ' دج';
+const ZH = { get: () => { try { return JSON.parse(localStorage.getItem('zk_history') || '[]'); } catch (e) { return []; } }, set: v => localStorage.setItem('zk_history', JSON.stringify(v)) };
+function drawHist() {
+  const box = document.getElementById('zHist'); if (!box) return;
+  const L = ZH.get();
+  if (!L.length) { box.innerHTML = '<div class="empty">لم تحفظ أي حول بعد. بعد الحساب اضغط «حفظ نتيجة هذا الحول».</div>'; return; }
+  const sum = L.reduce((a, x) => a + x.zakat, 0), unpaid = L.filter(x => !x.paid).reduce((a, x) => a + x.zakat, 0);
+  box.innerHTML = `<table class="zk-tbl"><tr><th>الحول</th><th>المال الزكوي</th><th>الزكاة</th><th>أُخرجت</th><th></th></tr>
+    ${L.map(x => `<tr><td><b>${esc(x.year)} هـ</b><div class="hint">${esc(x.date)}</div></td><td>${DA(x.wealth)}</td><td><b>${DA(x.zakat)}</b></td>
+      <td><label class="check"><input type="checkbox" data-zpaid="${x.id}" ${x.paid ? 'checked' : ''}> ${x.paid ? '✅' : 'لا'}</label></td>
+      <td><button type="button" class="btn sm" data-zdet="${x.id}">التفاصيل</button> <button type="button" class="btn sm ghost" data-zdel="${x.id}">حذف</button></td></tr>
+      <tr class="zk-det" id="zdet${x.id}" hidden><td colspan="5">${x.parts.map(p => `${esc(p[0])}: ${DA(p[1])} ← زكاته <b>${DA(p[2])}</b>`).join('<br>')}${x.debt ? `<br>خصم الديون: − ${DA(x.debt)}` : ''}</td></tr>`).join('')}
+    <tr class="sum"><td>المجموع لكل الأحوال</td><td></td><td><b>${DA(sum)}</b></td><td colspan="2">${unpaid ? `لم يُخرج بعد: <b>${DA(unpaid)}</b>` : 'أُخرجت كلها ✅'}</td></tr></table>`;
+  box.querySelectorAll('[data-zpaid]').forEach(c => c.onchange = () => { const l = ZH.get(), x = l.find(y => y.id == c.dataset.zpaid); if (x) x.paid = c.checked ? 1 : 0; ZH.set(l); drawHist(); });
+  box.querySelectorAll('[data-zdet]').forEach(b => b.onclick = () => { const r = document.getElementById('zdet' + b.dataset.zdet); r.hidden = !r.hidden; });
+  box.querySelectorAll('[data-zdel]').forEach(b => b.onclick = () => { if (confirm('حذف هذا الحول من السجل؟')) { ZH.set(ZH.get().filter(y => y.id != b.dataset.zdel)); drawHist(); } });
+}
 routes['/zakat'] = async () => {
   const s = S.settings;
   const goldP = ZK.get('gold') || s.zakat_gold_price || '', silverP = ZK.get('silver') || s.zakat_silver_price || '';
@@ -111,7 +127,7 @@ routes['/zakat'] = async () => {
   view().innerHTML = `
   <div class="card"><div class="card-h"><h2>💰 حاسبة زكاة المال</h2></div>
     <p class="hint">قال تعالى: ﴿وَأَقِيمُوا الصَّلَاةَ وَآتُوا الزَّكَاةَ﴾. تجب الزكاة إذا بلغ المال <b>النصاب</b> ومرّ عليه <b>حول قمري كامل</b>، ومقدارها <b>2.5%</b> (رُبع العُشر).
-    الأرقام لا تُحفظ ولا تُرسل: الحساب كلّه داخل هاتفك.</p>
+    الأرقام لا تُرسل لأحد: الحساب كلّه داخل هاتفك.</p>
     ${s.zakat_nisab ? `<div class="reply">📢 النصاب المعلن ${s.zakat_nisab_year ? 'لسنة ' + esc(s.zakat_nisab_year) : ''} من المسجد: <b>${DA(num(s.zakat_nisab))}</b></div>` : ''}
     <h3>1) أسعار اليوم</h3>
     <div class="row">${field('zGold', 'سعر غرام الذهب الخالص (عيار 24) بالدينار', s.zakat_gold_price ? 'السعر الذي أدخله المسجد: ' + DA(num(s.zakat_gold_price)) : 'اسأل عنه عند الصائغ')}
@@ -129,6 +145,9 @@ routes['/zakat'] = async () => {
     <label class="check big"><input type="checkbox" id="zHawl" checked> مرّ على بلوغ مالي النصاب سنة هجرية كاملة</label>
     <div id="zRes" class="zakat-res"></div>
   </div>
+  <div class="card"><h2>📒 سجلّ زكاتي (لكل حول)</h2>
+    <p class="hint">يُحفظ في هاتفك فقط. احفظ نتيجة كل سنة هجرية، وأشّر «أُخرجت» بعد دفعها، لتعرف ما بقي عليك.</p>
+    <div id="zHist"></div></div>
   <div class="card"><h2>🌾 زكاة الفطر</h2>
     <p class="hint">تجب على كل مسلم عنه وعمّن ينفق عليهم، وتُخرج قبل صلاة العيد.</p>
     <div class="row">${field('zfN', 'عدد الأشخاص', '', '1')}${field('zfV', 'المبلغ عن كل شخص (دج)', s.zakat_fitr ? 'المبلغ الذي أعلنه المسجد' : 'تعلنه وزارة الشؤون الدينية كل سنة')}</div>
@@ -159,16 +178,34 @@ routes['/zakat'] = async () => {
     if (!nisab) { r.className = 'zakat-res warn'; r.innerHTML = `أدخل ${base === 'silver' ? 'سعر غرام الفضة' : 'سعر غرام الذهب'} لمعرفة النصاب.`; return; }
     const reach = total >= nisab, hawl = $('#zHawl').checked;
     r.className = 'zakat-res ' + (reach && hawl ? 'due' : 'none');
+    const debt = num($('#zDebt').value), due = reach && hawl;
+    const rows = parts.filter(p => p[1] > 0);
+    const table = `<table class="zk-tbl"><tr><th>القسم</th><th>المبلغ</th><th>زكاته (2.5%)</th></tr>
+      ${rows.map(p => `<tr><td>${esc(p[0])}</td><td>${DA(p[1])}</td><td><b>${due ? DA(p[1] * 0.025) : '—'}</b></td></tr>`).join('')}
+      ${debt ? `<tr class="minus"><td>خصم الديون الحالّة عليك</td><td>− ${DA(debt)}</td><td>${due ? '− ' + DA(debt * 0.025) : '—'}</td></tr>` : ''}
+      <tr class="sum"><td>المجموع لهذا الحول</td><td>${DA(Math.max(0, total))}</td><td><b>${due ? DA(total * 0.025) : '—'}</b></td></tr></table>`;
     r.innerHTML = `<div class="zr-row"><span>النصاب (${nb})</span><b>${DA(nisab)}</b></div>
-      <div class="zr-row"><span>مجموع مالك الزكوي بعد خصم الديون</span><b>${DA(Math.max(0, total))}</b></div>
-      ${reach ? (hawl ? `<div class="zr-big">الزكاة الواجبة: <b>${DA(total * 0.025)}</b></div>
-        ${pureGold && g ? `<small class="hint">أو إن أخرجت زكاة الذهب ذهباً: ${(pureGold * 0.025).toFixed(2)} غ خالص</small>` : ''}`
+      ${rows.length ? table : ''}
+      ${reach ? (hawl ? `<div class="zr-big">الزكاة الواجبة لهذا الحول: <b>${DA(total * 0.025)}</b></div>
+        ${pureGold && g ? `<small class="hint">أو إن أخرجت زكاة الذهب ذهباً: ${(pureGold * 0.025).toFixed(2)} غ خالص</small>` : ''}
+        <div class="row" style="margin-top:10px"><button type="button" class="btn primary" id="zSave">💾 حفظ نتيجة هذا الحول في سجلّي</button></div>`
         : `<div class="zr-big">بلغ مالك النصاب ✅ — لكن لم يمرّ عليه الحول بعد. سجّل تاريخ اليوم الهجري: ${esc(hijri(s).text)}، وتُخرج الزكاة إذا مرّت سنة هجرية والمال ما زال فوق النصاب.</div>`)
         : `<div class="zr-big">لم يبلغ مالك النصاب، فلا زكاة عليك فيه 🤍 — ينقصك ${DA(nisab - Math.max(0, total))}</div>`}`;
+    const zsBtn = document.getElementById('zSave');
+    if (zsBtn) zsBtn.onclick = () => {
+      const h = hijri(s), list = ZH.get();
+      const yr = String(h.year || new Date().getFullYear());
+      const rec = { id: Date.now(), year: yr, hijri: h.text, date: new Date().toISOString().slice(0, 10), wealth: Math.round(total), zakat: Math.round(total * 0.025),
+        parts: rows.map(p => [p[0], Math.round(p[1]), Math.round(p[1] * 0.025)]), debt: Math.round(debt), paid: 0 };
+      const i = list.findIndex(x => x.year === yr);
+      if (i >= 0 && !confirm(`يوجد حساب محفوظ لحول ${yr} هـ. استبداله بالحساب الجديد؟`)) return;
+      if (i >= 0) list[i] = { ...rec, paid: list[i].paid }; else list.unshift(rec);
+      ZH.set(list); drawHist(); toast('✅ حُفظت نتيجة حول ' + yr + ' هـ');
+    };
   };
   const calcF = () => { const n = num($('#zfN').value), v = num($('#zfV').value); $('#zfRes').className = 'zakat-res' + (n && v ? ' due' : ''); $('#zfRes').innerHTML = n && v ? `<div class="zr-big">زكاة الفطر: <b>${DA(n * v)}</b> <small>(${n} × ${DA(v)})</small></div>` : 'أدخل عدد الأشخاص والمبلغ'; };
-  view().querySelectorAll('input,select').forEach(el => { el.oninput = () => { calc(); calcF(); }; el.onchange = el.oninput; });
-  calc(); calcF();
+  view().querySelectorAll('input,select').forEach(el => { const f = () => { calc(); calcF(); }; if (el.tagName === 'SELECT' || el.type === 'checkbox') el.onchange = f; else el.oninput = f; });
+  calc(); calcF(); drawHist();
 };
 
 /* ── شاشة الأذان: تظهر عند دخول الوقت (وعند الضغط على إشعار الأذان) مع زر الإيقاف ودعاء ما بعد الأذان ── */

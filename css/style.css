@@ -379,3 +379,11 @@ footer.foot { text-align: center; color: var(--muted); font-size: .85rem; paddin
 .ayah-day .ad-f small { color: #cfe; }
 .ayah-day .btn:not(.gold) { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.25); }
 #tabbar a span { display: block; }
+/* إبراز مبلغ الزكاة الإجمالي */
+.zk-tbl tr.sum td:last-child, .zk-tbl tr.sum td:nth-child(3) { background: var(--gold); color: #fff; font-size: 1.05rem; border-radius: 0; }
+.zk-tbl tr.sum td:last-child b, .zk-tbl tr.sum td:nth-child(3) b { color: #fff; }
+.zakat-res .zr-big { background: linear-gradient(135deg, #0b3d2e, #14694c); color: #fff; padding: 14px 16px; border-radius: 14px; text-align: center; }
+.zakat-res .zr-big b { color: #ffd76a; font-size: 1.8rem; display: block; margin-top: 4px; }
+.zakat-res .zr-big small { color: #cfe; }
+.zakat-res.none .zr-big, .zakat-res.warn .zr-big { background: #fff8e1; color: var(--ink); }
+.zakat-res.none .zr-big b, .zakat-res.warn .zr-big b { color: var(--green); }

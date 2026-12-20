@@ -97,3 +97,17 @@ routes['/'] = async () => {
     };
   }
 };
+
+/* زر الرجوع في كل الصفحات (التطبيق المثبّت ليس فيه زر المتصفح) */
+(function () {
+  let depth = 0;
+  const route = () => (location.hash || '#/').slice(1).split('?')[0] || '/';
+  const show = () => { const b = document.getElementById('backBtn'); if (b) b.hidden = route() === '/'; };
+  window.addEventListener('hashchange', () => { depth++; show(); });
+  document.addEventListener('click', e => {
+    if (e.target.closest('#backBtn')) {
+      if (depth > 0 && history.length > 1) { depth -= 2; history.back(); } else location.hash = '#/';
+    }
+  });
+  document.addEventListener('DOMContentLoaded', show); setTimeout(show, 500);
+})();

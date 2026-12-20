@@ -325,3 +325,30 @@ footer.foot { text-align: center; color: var(--muted); font-size: .85rem; paddin
 .am-start p { max-width: 420px; opacity: .8; }
 .btn.big { font-size: 20px; padding: 14px 26px; }
 .adhan-mode .btn.ghost { color: #9bb; border-color: #355; }
+
+/* ── اسأل الإمام / الدورات / المشاريع / الجمعة / السبحة / المساجد القريبة ── */
+.qa { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; background: #fff; }
+.qa.done { border-color: var(--green3); }
+.qa-q { font-weight: 700; cursor: pointer; }
+.qa-a { background: var(--mint); border-radius: 10px; padding: 10px; margin: 8px 0 4px; line-height: 1.9; }
+.pbar { height: 10px; background: #e6ece9; border-radius: 6px; overflow: hidden; }
+.pbar.big { height: 16px; margin: 8px 0; }
+.pbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--green3), var(--gold)); border-radius: 6px; }
+.card.friday { border: 2px solid var(--gold); background: linear-gradient(135deg, #fffdf3, #fff); }
+.tasbih { text-align: center; }
+.ts-text { font-family: 'Amiri Quran', serif; font-size: 26px; line-height: 1.8; margin: 16px 0 6px; color: var(--green); min-height: 50px; }
+.ts-btn { position: relative; width: min(260px, 70vw); aspect-ratio: 1; border: 0; background: none; cursor: pointer; margin: 6px auto 14px; display: block; -webkit-tap-highlight-color: transparent; }
+.ts-btn svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ts-btn .ts-bg { fill: var(--mint); stroke: #d7e6de; stroke-width: 6; }
+.ts-btn .ts-ring { fill: none; stroke: var(--gold); stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset .15s; }
+.ts-btn b { position: relative; font-size: 64px; color: var(--green); display: block; line-height: 1; padding-top: 30%; }
+.ts-btn small { position: relative; color: var(--muted); font-size: 16px; }
+.ts-btn:active .ts-bg { fill: #d3ecdf; }
+.ts-stats { margin-top: 12px; color: var(--muted); }
+.nb-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.nb-row.net { background: #f2fbf6; border-radius: 10px; padding-inline: 8px; }
+.nb-d { min-width: 64px; text-align: center; }
+.nb-d b { display: block; color: var(--green); }
+.nb-d small { color: var(--muted); font-size: 11px; }
+.nb-n { flex: 1; }
+.nb-a { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }

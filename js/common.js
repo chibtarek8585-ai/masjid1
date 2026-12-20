@@ -182,7 +182,7 @@ function showInstallHelp() {
   let html;
   if (!secure) html = `<p>⚠️ التثبيت لا يعمل من هذا العنوان:</p><p dir="ltr" style="text-align:center"><b>${esc(location.origin === 'null' ? location.href.split('#')[0] : location.origin)}</b></p>
       <p>المتصفحات تسمح بتثبيت التطبيق فقط عند فتحه من:</p>
-      <ul><li>رابط آمن يبدأ بـ <b dir="ltr">https://</b> (نطاق المسجد، أو GitHub Pages)</li><li>أو على حاسوب المسجد نفسه عبر <b dir="ltr">http://localhost:8000</b></li></ul>
+      <ul><li>رابط آمن يبدأ بـ <b dir="ltr">https://</b> (نطاق المسجد، أو GitHub Pages)</li><li>أو على حاسوب المسجد نفسه عبر <b dir="ltr">http://localhost:8100</b></li></ul>
       <p class="hint">العنوان المحلي مثل http://192.168.x.x يصلح للتصفح داخل المسجد، لكنه لا يسمح بالتثبيت ولا بالإشعارات.</p>`;
   else if (ios) html = `<ol><li>افتح الرابط في متصفح <b>Safari</b> (ليس داخل فيسبوك أو واتساب).</li>
       <li>اضغط زر <b>المشاركة</b> <span style="font-size:1.3em">⬆️</span> أسفل الشاشة.</li><li>اختر <b>«إضافة إلى الشاشة الرئيسية»</b> ثم <b>«إضافة»</b>.</li></ol>`;

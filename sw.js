@@ -1,6 +1,6 @@
 /* يعمل التطبيق دون إنترنت: المصحف والأذكار والمواقيت محفوظة في الهاتف */
-const CACHE = 'masjid-public-v14';
-const CORE = ['./', 'index.html', 'css/style.css', 'js/common.js', 'js/public.js', 'js/account.js', 'js/outbox.js', 'js/live.js', 'js/deen.js', 'js/contests.js', 'js/ramadan.js', 'js/tools.js', 'quran/hizb.js', 'quran/quran.json',
+const CACHE = 'masjid-public-v15';
+const CORE = ['./', 'index.html', 'css/style.css', 'js/common.js', 'js/public.js', 'js/account.js', 'js/outbox.js', 'js/live.js', 'js/deen.js', 'js/contests.js', 'js/ramadan.js', 'js/tools.js', 'js/extra.js', 'quran/hizb.js', 'quran/quran.json',
   'fonts/amiri-quran.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'manifest.webmanifest', 'config.js', 'mosques.js', 'quran/quran.js'];
 const CDN = ['cdn.islamic.network', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 

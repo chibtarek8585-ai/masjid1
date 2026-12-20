@@ -358,3 +358,24 @@ footer.foot { text-align: center; color: var(--muted); font-size: .85rem; paddin
 .zk-tbl tr.minus td { color: #a33; }
 .zk-tbl tr.sum td { background: var(--mint); font-weight: 700; border-top: 2px solid var(--green3); }
 .zk-tbl tr.zk-det td { background: #fafcfb; font-size: 13px; line-height: 1.9; }
+
+/* ── تنظيم القائمة والرئيسية ── */
+.nav-h { font-size: .78rem; font-weight: 700; color: var(--muted); margin: 14px 12px 4px; letter-spacing: .3px; }
+.menu-g h3 { margin: 18px 4px 10px; color: var(--green); }
+.menu-g .quick { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+.menu-g .quick a[hidden], .menu-g[hidden] { display: none; }
+.now-card h3 { margin: 0 0 10px; }
+.now-list { display: grid; gap: 8px; }
+.now-list a { display: flex; align-items: center; gap: 12px; background: var(--mint); border-radius: 12px; padding: 10px 12px; color: var(--ink); }
+.now-list a span { font-size: 1.6rem; }
+.now-list a div { flex: 1; }
+.now-list a b { display: block; color: var(--green); }
+.now-list a small { color: var(--muted); }
+.now-list a em { font-style: normal; color: var(--green); }
+.ayah-day { background: linear-gradient(135deg, #0b3d2e, #12573f); color: #fff; text-align: center; }
+.ayah-day .ad-h { color: var(--gold2); font-weight: 700; }
+.ayah-day .ad-t { font-family: 'Amiri Quran', serif; font-size: 1.45rem; line-height: 2.1; margin: 10px 0; }
+.ayah-day .ad-f { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ayah-day .ad-f small { color: #cfe; }
+.ayah-day .btn:not(.gold) { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.25); }
+#tabbar a span { display: block; }

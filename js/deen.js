@@ -395,7 +395,8 @@ routes['/prayer'] = async () => {
       ${(typeof server === 'function' ? !server() : false) ? 'وحتى تصلك التنبيهات <b>والهاتف مقفل والتطبيق مغلق</b>، اتصل بخادم مسجدك (🕌 المساجد)، أو أضفها إلى منبّهات تقويم الهاتف:' : 'وعند الاتصال بخادم المسجد تصلك أيضاً والتطبيق مغلق — فعّلها من «تفعيل التنبيهات» أسفله.'}
       <div style="margin-top:6px"><button type="button" class="btn sm gold" id="alIcs">📅 إضافة تنبيهات 30 يوماً إلى تقويم الهاتف</button></div></div>
     <div class="row">${PRAYER5.map(k => `<label class="check"><input type="checkbox" data-alp="${k}" ${AL.get('p_' + k, '1') === '1' ? 'checked' : ''}> ${PRAYERS.find(p => p.k === k).ar}</label>`).join('')}</div>
-    <div class="row" style="margin-top:10px"><button class="btn" id="testAdhan">▶ استمع للأذان</button><button class="btn ghost" id="stopAdhan">■ إيقاف</button></div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="testAdhan">▶ استمع للأذان</button><button class="btn ghost" id="stopAdhan">■ إيقاف</button>
+      <a class="btn gold" href="#/adhan-mode">🔔 وضع المنبّه: الأذان في وقته مؤكداً (الهاتف على الشاحن)</a></div>
     <div class="adhan-box">
       <h3>🎙 صوت الأذان</h3>
       <div class="row" style="gap:6px;margin-bottom:8px">
@@ -561,7 +562,7 @@ function alertTick() {
     if (due(n.mins, p.adhan)) once(`${day}-${p.k}-adhan`, () => {
       toast(`🕌 حان الآن موعد أذان ${p.name}`);
       if (!(AL.get('adhan', '1') === '1' && playAdhan(p.k, true))) chime(3);
-      localNotify(name, `🕌 حان الآن موعد أذان ${p.name}` + (p.iqDelay ? ` — الإقامة بعد ${p.iqDelay} دقيقة` : ''), 'prayer-' + p.k, null, true);
+      localNotify(name, `🕌 حان الآن موعد أذان ${p.name}` + (p.iqDelay ? ` — الإقامة بعد ${p.iqDelay} دقيقة` : ''), 'prayer-' + p.k, './#/adhan?k=' + p.k, true);
     });
     else if (before && due(n.mins, p.adhan - before) && n.mins < p.adhan) once(`${day}-${p.k}-before`, () => {
       const left = p.adhan - n.mins;

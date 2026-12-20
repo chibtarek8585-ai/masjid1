@@ -1,6 +1,6 @@
 /* يعمل التطبيق دون إنترنت: المصحف والأذكار والمواقيت محفوظة في الهاتف */
-const CACHE = 'masjid-public-v13';
-const CORE = ['./', 'index.html', 'css/style.css', 'js/common.js', 'js/public.js', 'js/account.js', 'js/outbox.js', 'js/live.js', 'js/deen.js', 'js/contests.js', 'js/ramadan.js', 'quran/hizb.js', 'quran/quran.json',
+const CACHE = 'masjid-public-v14';
+const CORE = ['./', 'index.html', 'css/style.css', 'js/common.js', 'js/public.js', 'js/account.js', 'js/outbox.js', 'js/live.js', 'js/deen.js', 'js/contests.js', 'js/ramadan.js', 'js/tools.js', 'quran/hizb.js', 'quran/quran.json',
   'fonts/amiri-quran.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'manifest.webmanifest', 'config.js', 'mosques.js', 'quran/quran.js'];
 const CDN = ['cdn.islamic.network', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -23,8 +23,8 @@ self.addEventListener('fetch', e => {
 });
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data.json(); } catch (er) { d = { title: 'مسجد', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'مسجد', { body: d.body || '', tag: d.tag, renotify: true, dir: 'rtl', lang: 'ar',
-    icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', vibrate: d.adhan ? [400, 200, 400, 200, 400] : [200], data: { url: './' + (d.url || '').replace(/^\//, '') } }));
+  e.waitUntil(self.registration.showNotification(d.title || 'مسجد', { body: d.body || '', tag: d.tag, renotify: true, requireInteraction: !!d.adhan, dir: 'rtl', lang: 'ar',
+    icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', vibrate: d.adhan ? [600, 250, 600, 250, 600, 250, 600] : [200], data: { url: './' + (d.url || '').replace(/^\//, '') } }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

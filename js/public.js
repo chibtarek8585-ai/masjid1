@@ -227,7 +227,7 @@ async function loadNews() {
 
 function buildNav(route) {
   const L = (h, t) => `<a href="#${h}" class="${route === h ? 'on' : ''}">${t}</a>`;
-  $('#nav').innerHTML = L('/', '🏠 الرئيسية') + L('/mosques', '🕌 المساجد (مسجدي)') + L('/account', '📖 تسجيل طلبة القرآن (حسابي)') + L('/news', '📰 أخبار المسجد') + L('/live', '🎙 البث المباشر والدروس المسجّلة') + L('/prayer', '🕰 المواقيت والتنبيهات والأذان')
+  $('#nav').innerHTML = L('/', '🏠 الرئيسية') + L('/mosques', '🕌 المساجد (مسجدي)') + L('/account', '📖 تسجيل طلبة القرآن (حسابي)') + L('/news', '📰 أخبار المسجد') + L('/live', '🎙 البث المباشر والدروس المسجّلة') + L('/prayer', '🕰 المواقيت والتنبيهات والأذان') + L('/adhan-mode', '🔔 وضع المنبّه (الأذان في وقته)') + L('/qibla', '🧭 اتجاه القبلة') + L('/zakat', '💰 حاسبة الزكاة')
     + L('/quran', '📖 المصحف الشريف') + L('/ramadan', '🌙 رمضان والوِرد') + L('/adhkar', '📿 الأذكار') + L('/contests', '🏆 المسابقات') + L('/volunteer', '🤝 التطوع والانخراط والتبرع')
     + L('/settings', '⚙️ الإعدادات (المواقيت والساعة)') + L('/about', 'ℹ️ عن المسجد');
   $('#tabbar').innerHTML = [['/', '🏠', 'الرئيسية'], ['/prayer', '🕰', 'المواقيت'], ['/quran', '📖', 'المصحف'], ['/adhkar', '📿', 'الأذكار'], ['/news', '📰', 'الأخبار'], ['/account', '👦', 'حسابي']]
@@ -279,7 +279,8 @@ routes['/'] = async () => {
     <a href="#/quran"><span>📖</span>المصحف</a><a href="#/adhkar?c=morning"><span>🌅</span>أذكار الصباح</a>
     <a href="#/adhkar?c=evening"><span>🌇</span>أذكار المساء</a><a href="#/adhkar?c=sleep"><span>🌙</span>أذكار النوم</a>
     <a href="#/contests"><span>🏆</span>المسابقات</a><a href="#/volunteer?t=donate"><span>🤲</span>تطوّع وتبرّع</a>
-    <a href="#/ramadan"><span>🌙</span>رمضان والوِرد</a><a href="#/settings"><span>⚙️</span>الإعدادات</a>
+    <a href="#/qibla"><span>🧭</span>القبلة</a><a href="#/zakat"><span>💰</span>الزكاة</a>
+    <a href="#/adhan-mode"><span>🔔</span>وضع المنبّه</a><a href="#/ramadan"><span>🌙</span>رمضان والوِرد</a><a href="#/settings"><span>⚙️</span>الإعدادات</a>
   </div>
   <div class="card"><div class="card-h"><h2>📰 آخر الأخبار</h2><a class="btn sm" href="#/news">كل الأخبار</a></div><div id="homeNews" class="empty">…</div></div>`;
   const tick = () => {

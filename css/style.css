@@ -387,3 +387,4 @@ footer.foot { text-align: center; color: var(--muted); font-size: .85rem; paddin
 .zakat-res .zr-big small { color: #cfe; }
 .zakat-res.none .zr-big, .zakat-res.warn .zr-big { background: #fff8e1; color: var(--ink); }
 .zakat-res.none .zr-big b, .zakat-res.warn .zr-big b { color: var(--green); }
+.lv-video { width: 100%; max-height: 60vh; background: #000; border-radius: 14px; margin: 10px 0; }
